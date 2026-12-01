@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 
 export const drawerTrigger = page => page.getByRole('button', { name: '任务进度与记录', exact: true });
-export const taskDrawer = page => page.getByRole('dialog', { name: '本次任务', exact: true });
+export const taskDrawer = page => page.getByRole('dialog', { name: '任务进度与记录', exact: true });
 
 export async function openDrawer(page) {
   if (!await taskDrawer(page).isVisible()) await drawerTrigger(page).click();
-  await taskDrawer(page).waitFor();
-  return taskDrawer(page);
+  const drawer = taskDrawer(page);
+  const summary = drawer.locator('summary[data-current-task-details]');
+  await summary.waitFor();
+  if (!await summary.evaluate(element => element.parentElement.open)) await summary.click();
+  return drawer;
 }
 
 export async function closeDrawer(page) {

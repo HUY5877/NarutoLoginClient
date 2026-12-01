@@ -73,6 +73,12 @@ function fixture(t: TestContext) {
       let matches: Row[];
       if (sql.includes('request_id = $2')) matches = [...rows.values()].filter(row => row.userId === values[0] && row.requestId === values[1]);
       else if (sql.includes('WHERE id = $1 AND user_id = $2')) matches = [...rows.values()].filter(row => row.id === values[0] && row.userId === values[1]);
+      else if (sql.includes('ORDER BY created_at DESC, id DESC LIMIT $3')) {
+        assert.match(sql, /WHERE user_id = \$1 AND created_at >= COALESCE\(\$2::timestamptz, '-infinity'::timestamptz\)/);
+        const since = values[1] as Date | null;
+        matches = [...rows.values()].filter(row => row.userId === values[0] && (!since || row.createdAt >= since))
+          .sort((a, b) => +b.createdAt - +a.createdAt || b.id.localeCompare(a.id)).slice(0, Number(values[2]));
+      }
       else if (sql.includes('ORDER BY created_at DESC, id DESC LIMIT 1')) {
         assert.match(sql, /WHERE user_id = \$1 ORDER BY created_at DESC, id DESC LIMIT 1$/);
         matches = [...rows.values()].filter(row => row.userId === values[0])
@@ -148,6 +154,23 @@ test('事件表保留请求幂等约束和每账号唯一有效事件约束，�
   assert.match(setup[0].sql, /user_options jsonb NOT NULL DEFAULT '\{\}'::jsonb, CONSTRAINT/);
   assert.match(setup[0].sql, /ALTER TABLE naruto_login.login_events ADD COLUMN IF NOT EXISTS user_options jsonb NOT NULL DEFAULT '\{\}'::jsonb;/);
   assert.doesNotMatch(setup[0].sql, /DROP |TRUNCATE /);
+});
+
+test('个人历史按时间和编号倒序读取最近二十条，保留已有的恢复时间范围', async t => {
+  const { store, operations } = fixture(t);
+  const owned = [];
+  for (let index = 0; index < 22; index++) {
+    const row = candidate(index + 1, owner, Math.floor(index / 2));
+    await store.reserve({ ...row, status: 'failed', finishedAt: row.createdAt }, date());
+    owned.push(row.id);
+  }
+  const foreign = candidate(99, otherOwner, 999);
+  await store.reserve(foreign, date());
+  const readsStart = operations.length;
+  assert.deepEqual((await store.getRecentForUser(owner, null, 20)).map(row => row.id), owned.reverse().slice(0, 20));
+  assert.deepEqual((await store.getRecentForUser(owner, date(10))).map(row => row.id), owned.slice(0, 2));
+  assert.deepEqual((await store.getRecentForUser(otherOwner, null, 20)).map(row => row.id), [foreign.id]);
+  assert.ok(operations.slice(readsStart).every(op => op.sql.startsWith('SELECT ')));
 });
 
 test('附加参数以 JSONB 参数化保存，新建服务实例仍能恢复原选择', async t => {

@@ -2,7 +2,7 @@
 // Optional external browser dependencies: PLAYWRIGHT_MODULE and PLAYWRIGHT_CHROMIUM_EXECUTABLE.
 // All APIs are intercepted. Vite uses an empty env directory and never starts the backend.
 import assert from 'node:assert/strict';
-import { closeDrawer, expectLockedOptions, openDrawer } from './fixtures/task-workspace.mjs';
+import { closeDrawer, expectLockedOptions, openDrawer, taskDrawer } from './fixtures/task-workspace.mjs';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rmdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -126,6 +126,7 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         let body;
         if (url.pathname === '/api/health') body = { ok: true, environment: 'development' };
         else if (url.pathname === '/api/achievements') body = { totalRequests: 0 };
+        else if (url.pathname === '/api/task-runs/history' && request.method() === 'GET') body = { items: [] };
         else if (url.pathname === '/api/auth/me') body = { user: state.user };
         else if (url.pathname === '/api/login-sessions/active') body = await state.active(request);
         else if (url.pathname === '/api/login-sessions' && request.method() === 'POST') body = await state.submit(request);
@@ -452,6 +453,12 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await waitFor(() => callsToLogin(f.state.calls).some(call => call.method === 'POST'), 'First request should be submitted');
         const intent = await f.page.evaluate(userId => JSON.parse(localStorage.getItem(`naruto-login:pending:${userId}`)), firstUser.id);
         assert.deepEqual(intent.userOptions, { equipmentStamina: false, secretRealmMode: 'once' });
+        await qrDialog(f.page).waitFor();
+        const options = f.page.locator('#run-options');
+        assert.equal(await options.isVisible(), true);
+        assert.equal(await options.locator('#login-channel-trigger').isDisabled(), true);
+        assert.equal(await equipmentStamina(f.page).isDisabled(), true);
+        await closeQrDialog(f.page);
         await expectLockedOptions(f.page, '已停止自动刷取装备', secretRealmTitles.once);
         await f.page.reload({ waitUntil: 'networkidle' });
         const resume = f.page.getByRole('button', { name: '继续本次申请', exact: true });
@@ -478,7 +485,8 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await equipmentStamina(f.page).uncheck();
         await secretRealmMode(f.page, 'skip').check();
         await generate(f.page).click();
-        await f.page.getByRole('button', { name: '继续本次申请', exact: true }).waitFor();
+        await qrDialog(f.page).getByRole('button', { name: '继续本次申请', exact: true }).waitFor();
+        await closeQrDialog(f.page);
         await expectLockedOptions(f.page, '已停止自动刷取装备', secretRealmTitles.skip);
         const firstPosts = callsToLogin(f.state.calls).filter(call => call.method === 'POST');
         assert.equal(firstPosts.length, 3);
@@ -613,6 +621,8 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await equipmentStamina(f.page).uncheck();
         await secretRealmMode(f.page).check();
         await generate(f.page).click();
+        await qrDialog(f.page).waitFor();
+        await closeQrDialog(f.page);
         await expectStages(f.page, ['completed', 'active', 'pending']);
         qrStatus = 'preparing_qr';
         runStatus = 'preparing_qr';
@@ -624,6 +634,7 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         qrStatus = 'qr_ready';
         runStatus = 'waiting_scan';
         milestone('二维码已就绪，等待扫码登录。');
+        await reopenQr(f.page).click();
         await f.page.locator('img[src^="blob:"]').waitFor();
         await closeQrDialog(f.page);
         await expectStages(f.page, ['completed', 'completed', 'pending']);
@@ -637,7 +648,7 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         assert.equal(await qrDialog(f.page).getByRole('img', { name: /登录二维码/ }).count(), 0);
         await qrDialog(f.page).getByRole('button', { name: '查看任务进度与记录', exact: true }).click();
         await qrDialog(f.page).waitFor({ state: 'hidden' });
-        await f.page.getByRole('dialog', { name: '本次任务', exact: true }).locator(':focus').waitFor();
+        await taskDrawer(f.page).locator(':focus').waitFor();
         await expectStages(f.page, ['completed', 'completed', 'active']);
         await closeDrawer(f.page);
         await expectLockedOptions(f.page, '已停止自动刷取装备', secretRealmTitles.once);
@@ -778,6 +789,8 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         };
         await f.open();
         await generate(f.page).click();
+        await qrDialog(f.page).waitFor();
+        await closeQrDialog(f.page);
         await expectStages(f.page, ['completed', 'completed', 'active']);
         await expandRecords(f.page).click();
         await f.page.getByRole('log', { name: '任务执行日志' }).getByText(message, { exact: true }).waitFor();
@@ -813,6 +826,8 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await generate(f.page).click();
         const qrCard = f.page.locator('.login-card');
         const runCard = f.page.locator('[data-slot="card"]').filter({ has: f.page.getByRole('heading', { name: '任务执行记录', exact: true }) });
+        await qrDialog(f.page).getByText(clockError, { exact: true }).waitFor();
+        await closeQrDialog(f.page);
         await qrCard.getByText(clockError, { exact: true }).waitFor();
         await openDrawer(f.page);
         await runCard.getByRole('alert', { name: '任务失败原因' }).waitFor();

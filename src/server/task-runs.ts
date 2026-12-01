@@ -220,6 +220,17 @@ export class TaskRunService {
       userOptions: { ...event.userOptions }, loginType: event.loginType ?? DEFAULT_LOGIN_TYPE,
       status: event.status === 'failed' ? 'failed' : Date.parse(event.expiresAt) <= this.now() ? 'expired' : event.status };
   }
+  async getHistory(userId: string): Promise<{ items: Array<{ task: RunTask; run: TaskRun | null }> }> {
+    const events = await this.database(async store => {
+      if (store.getRecentForUser) return store.getRecentForUser(userId, null, 20);
+      const latest = await store.getLatestForUser(userId);
+      return latest ? [latest] : [];
+    });
+    const runs = await this.getSummaries(events.map(event => event.id));
+    return { items: events.map((event, index) => ({
+      task: this.publicTask(event), run: this.knownFailure(event, runs[index]),
+    })) };
+  }
   async getLatest(userId: string): Promise<{ task: RunTask | null; run: TaskRun | null }> {
     // Deliberately bypass LoginEventService.resume: reading logs must never dispatch a job.
     const events = await this.database(store => recentTaskEvents(store, userId, this.now()));

@@ -58,6 +58,7 @@ test('抓号接收后立即显示扫码成功，隐藏二维码和刷新，并�
         else if (url.pathname === '/api/achievements') body = { totalRequests: 0 };
         else if (url.pathname === '/api/auth/me') body = { user: { id: 'capture-ui-user', username: '测试用户', isAdmin: false } };
         else if (url.pathname === '/api/task-runs/latest') body = { task: null, run: null };
+        else if (url.pathname === '/api/task-runs/history') body = { items: [] };
         else if (url.pathname === '/api/login-sessions/active') body = { session: failed ? null : session(), showGetButton: failed };
         else if (url.pathname === `/api/login-sessions/${task.id}`) body = session();
         else if (url.pathname === `/api/login-sessions/${task.id}/qr`) return route.fulfill({ status: 200, contentType: 'image/png',
@@ -78,8 +79,10 @@ test('抓号接收后立即显示扫码成功，隐藏二维码和刷新，并�
         await qrDialog.getByRole('img', { name: /登录二维码/ }).waitFor();
         captured = true;
         await qrDialog.getByText('扫码成功', { exact: true }).first().waitFor();
+        assert.equal(await qrDialog.getAttribute('data-success'), null);
+        assert.equal(await qrDialog.getByRole('button', { name: '进入任务台', exact: true }).count(), 0);
         assert.equal(await qrDialog.getByRole('img', { name: /登录二维码/ }).count(), 0);
-        await page.keyboard.press('Escape');
+        await qrDialog.getByRole('button', { name: '关闭', exact: true }).click();
         assert.equal(await card.getByRole('img', { name: /登录二维码/ }).count(), 0);
         assert.equal(await page.getByRole('button', { name: '刷新二维码', exact: true }).count(), 0);
         assert.equal(await card.getAttribute('data-authorized'), 'false');

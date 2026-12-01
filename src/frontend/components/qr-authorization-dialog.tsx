@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Check, CircleAlert, CircleDot, LoaderCircle, RefreshCw, ScanLine, TimerOff, X } from 'lucide-react';
+import { Check, CircleAlert, LoaderCircle, RefreshCw, ScanLine, TimerOff, X, Zap } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { Dialog, DialogClose, DialogDescription, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog';
 import type { Phase, Session } from '@/hooks/use-login-session';
@@ -7,7 +7,7 @@ import type { deriveTaskProgress } from '@/lib/task-progress';
 import { villageCopy } from '@/lib/village-copy';
 import './qr-authorization-dialog.css';
 
-const stepIcons = { completed: Check, failed: CircleAlert, active: LoaderCircle, pending: CircleDot };
+const stepIcons = { completed: Check, failed: CircleAlert, active: LoaderCircle, pending: ScanLine };
 
 interface QrAuthorizationDialogProps {
   open: boolean;
@@ -23,6 +23,7 @@ interface QrAuthorizationDialogProps {
   authorized: boolean;
   scanCaptured: boolean;
   ended: boolean;
+  pendingLabel: string;
   onImageError: () => void;
   onRefresh?: () => void;
   onRetry?: () => void;
@@ -35,7 +36,7 @@ interface QrAuthorizationDialogProps {
 
 export function QrAuthorizationDialog({
   open, onOpenChange, phase, progress, session, qrUrl, channelLabel, scanApp, remainingSeconds, countdown,
-  authorized, scanCaptured, ended, onImageError, onRefresh, onRetry, onViewProgress, retryLabel, retrying,
+  authorized, scanCaptured, ended, pendingLabel, onImageError, onRefresh, onRetry, onViewProgress, retryLabel, retrying,
   error, returnFocus,
 }: QrAuthorizationDialogProps) {
   const opener = useRef<HTMLElement | null>(null);
@@ -45,8 +46,11 @@ export function QrAuthorizationDialog({
   const ready = phase === 'qr_ready' && qrUrl && remainingSeconds > 0 && !ended && !scanned;
   const failed = ended ? progress.tone === 'danger' : !scanned && (phase === 'failed' || phase === 'expired');
   const stage = failed ? 'failed' : ended ? 'result' : scanned ? 'scanned' : queryFailed ? 'retry' : ready ? 'ready' : 'pending';
-  const status = queryFailed ? '申请状态暂时无法确认' : progress.summary;
-  const hint = ready ? villageCopy.scanHint : queryFailed ? error || progress.hint : progress.hint;
+  const success = !failed && authorized;
+  const status = queryFailed ? '申请状态暂时无法确认' : stage === 'pending' ? pendingLabel : progress.summary;
+  const hint = ready ? villageCopy.scanHint : queryFailed ? error || progress.hint
+    : success && !ended ? '授权成功，正在进入游戏。'
+      : progress.hint;
   const currentSession = progress.taskId === session?.id ? session : null;
   const duration = currentSession ? (Date.parse(currentSession.expiresAt) - Date.parse(currentSession.loginStartedAt ?? currentSession.createdAt)) / 1000 : 0;
   const fraction = duration > 0 ? Math.min(1, remainingSeconds / duration) : 0;
@@ -57,7 +61,7 @@ export function QrAuthorizationDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPortal>
         <DialogOverlay className="qr-auth-overlay" />
-        <DialogPrimitive.Content className="qr-auth-dialog" data-stage={stage}
+        <DialogPrimitive.Content className="qr-auth-dialog" data-stage={stage} data-success={success || undefined}
           onOpenAutoFocus={() => {
             openingProgress.current = false;
             opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -79,12 +83,15 @@ export function QrAuthorizationDialog({
             </div>
           ) : (
             <div className="qr-auth-outcome" role="status">
-              <span className="qr-auth-seal"><Icon aria-hidden="true" /></span><strong>{status}</strong>
+              <span className="qr-auth-seal">{success ? <Check aria-hidden="true" strokeWidth={3} /> : <Icon aria-hidden="true" />}</span>
+              <strong>{success && !ended ? '扫码成功 · 授权已接收' : status}</strong>
+              {success && !ended && <p>{status}</p>}
+              {success && <span className="qr-auth-success-bar" aria-hidden="true" />}
             </div>
           )}
-          <div className="qr-auth-status">
+          {!success && <div className="qr-auth-status">
             <div>
-              {ready && <p className="qr-auth-waiting" role="status"><i aria-hidden="true" />{villageCopy.waitingForScan.replace('{app}', scanApp)}</p>}
+              {ready && <p className="qr-auth-waiting" role="status"><i aria-hidden="true" />等待扫码…</p>}
               {retrying && !ready && !ended && !scanned && <p role="status">连接暂时中断，正在重试…</p>}
               {progress.taskId && <p className="qr-auth-id">申请编号 <code title={progress.taskId}>{progress.taskId}</code></p>}
             </div>
@@ -93,18 +100,18 @@ export function QrAuthorizationDialog({
                 {duration > 0 && <circle className="qr-auth-time-left" cx="21" cy="21" r="18" pathLength="100" strokeDasharray="100" strokeDashoffset={100 * (1 - fraction)} />}</svg>
               <span>{countdown}</span>
             </span>}
-          </div>
-          <ol className="qr-auth-steps" aria-label="授权进度">
+          </div>}
+          {!success && <ol className="qr-auth-steps" aria-label="授权进度">
             {progress.steps.map(step => {
               const waitingForScan = step.id === 'qr' && ready;
               const state = waitingForScan ? 'active' : step.state;
-              const title = step.id === 'qr' && (ready || scanned) ? villageCopy.helpSteps[1][0] : step.title;
+              const title = ready ? { submission: '实例已分配', qr: '等待扫码确认', script: '进入游戏并执行任务' }[step.id] : step.title;
               const StepIcon = stepIcons[state];
               return <li key={step.id} data-state={state} aria-current={state === 'active' ? 'step' : undefined}>
                 <StepIcon aria-hidden="true" />{title}
               </li>;
             })}
-          </ol>
+          </ol>}
           <footer className="qr-auth-actions">
             {!ended && !scanned && onRefresh && <button type="button" onClick={onRefresh}><RefreshCw aria-hidden="true" />刷新二维码</button>}
             {queryFailed && onRetry && <button type="button" onClick={onRetry}><RefreshCw aria-hidden="true" />{retryLabel ?? '重试连接'}</button>}
@@ -112,7 +119,7 @@ export function QrAuthorizationDialog({
               openingProgress.current = true;
               onViewProgress();
             }}>{villageCopy.viewProgress}</button>}
-            <DialogClose className="qr-auth-primary">{villageCopy.closeQr}</DialogClose>
+            <DialogClose className="qr-auth-primary"><Zap aria-hidden="true" />{success ? '进入任务台' : '关闭'}</DialogClose>
           </footer>
         </DialogPrimitive.Content>
       </DialogPortal>

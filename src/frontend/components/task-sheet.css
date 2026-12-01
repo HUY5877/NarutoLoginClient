@@ -37,16 +37,17 @@
   border-color: var(--border);
 }
 .task-drawer .task-sheet-heading { border-bottom: 1px solid var(--border); text-align: left; }
-.task-drawer .task-sheet-heading [data-slot='dialog-description'] { color: var(--muted-foreground); }
 .task-drawer .task-sheet-close {
   position: absolute;
   right: 1rem;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 1.9rem;
+  height: 1.9rem;
   border: 1px solid var(--border);
   border-radius: 50%;
   color: var(--foreground);
 }
+.task-drawer .task-sheet-close svg { width: .9rem; height: .9rem; }
+.task-drawer-overlay { background: rgb(10 12 14 / 50%); backdrop-filter: blur(4px); }
 .task-drawer .task-sheet-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .task-drawer .task-sheet-body .village-glass {
   --primary: inherit;
@@ -95,7 +96,7 @@
   }
   .task-drawer.mobile-task-sheet[data-state='open'] { animation: task-drawer-in .38s cubic-bezier(.22, 1, .36, 1); }
   .task-drawer.mobile-task-sheet[data-state='closed'] { animation: task-drawer-out .22s ease-in; }
-  .task-drawer .task-sheet-heading { padding: 1.1rem 4rem 1.1rem 1.25rem; gap: .35rem; }
+  .task-drawer .task-sheet-heading { min-height: 4.16rem; justify-content: center; padding: 1.1rem 4rem 1.1rem 1.25rem; }
   .task-drawer .task-sheet-heading [data-slot='dialog-title'] {
     display: flex; align-items: center; gap: .5rem; font: 700 1.05rem/1.4 "Noto Serif SC", "Songti SC", serif;
   }
@@ -103,6 +104,36 @@
   .task-drawer .task-sheet-close { top: .85rem; }
   .task-drawer .task-sheet-body { padding: .9rem 1.25rem 1.5rem; }
   .task-drawer .task-sheet-session { margin: 0 0 1rem; }
+
+.task-record-list { display: grid; align-content: start; gap: .7rem; }
+.task-record-card {
+  display: grid; gap: .3rem; min-height: 6.8rem; padding: .75rem .85rem;
+  border: 1px solid rgb(246 230 200 / 12%); border-radius: .7rem;
+  background: rgb(255 244 221 / 4%); color: #f0e8d6; text-align: left;
+  font-size: .82rem; line-height: 1.4; animation: task-record-enter .45s ease-out both;
+}
+.task-record-current > summary { list-style: none; cursor: pointer; }
+.task-record-current[data-fallback] { order: 1; }
+.task-record-current > summary::-webkit-details-marker { display: none; }
+.task-record-current > .task-record-card:hover { border-color: #f6e6c84a; }
+.task-record-current > summary:focus-visible { outline: 2px solid #edd3a4; outline-offset: 2px; }
+.task-record-top, .task-record-meta, .task-record-id { display: flex; align-items: center; min-width: 0; }
+.task-record-top { justify-content: space-between; gap: .5rem; }
+.task-record-id, .task-record-meta { gap: .4rem; color: #aaa293; font-size: .68rem; }
+.task-record-id time { flex: none; }
+.task-record-id > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-record-meta { gap: .7rem; flex-wrap: wrap; }
+.task-record-status { flex: none; padding: .12rem .5rem; border: 1px solid #fff4dd22; border-radius: 999px; font-size: .66rem; font-weight: 600; }
+.task-record-status[data-status='done'] { color: #8fd694; border-color: #8fd6944d; background: #8fd6941f; }
+.task-record-status:is([data-status='running'], [data-status='queued']) { color: #ffb347; border-color: #ffb3474d; background: #ffb3471f; }
+.task-record-status[data-status='failed'] { color: #e7a09b; border-color: #e7a09b47; background: #e7a09b1a; }
+.task-record-bar { display: block; height: .4rem; margin-block: .18rem .1rem; border-radius: 999px; overflow: hidden; background: #fff4dd17; }
+.task-record-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #e8c891, #f7e3b5); transition: width .6s ease-out; }
+.task-record-detail { margin-top: .65rem; padding: 0 .85rem; border: 1px solid var(--border); border-radius: .7rem; }
+.task-record-empty, .task-record-fallback { color: #c3bfb0; font-size: .78rem; }
+.task-record-empty button { color: #edd3a4; text-decoration: underline; text-underline-offset: 2px; }
+.task-record-fallback { padding: .55rem 0; }
+@keyframes task-record-enter { from { opacity: 0; transform: translateY(.4rem); } }
 @media (min-width: 640px) {
   .task-drawer .task-sheet-grip { display: none; }
 }

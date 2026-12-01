@@ -25,7 +25,7 @@ export interface Dependencies {
   events: Pick<LoginEventService, 'create' | 'getForUser' | 'getActive' | 'recordStatus'> & Partial<Pick<LoginEventService, 'refresh'>>;
   auth: Pick<AuthService, 'register' | 'login' | 'getUser' | 'listApplications' | 'reviewApplication'>;
   storage: ObjectReader;
-  runs?: Pick<TaskRunService, 'getLatest' | 'getEvents'>;
+  runs?: Pick<TaskRunService, 'getLatest' | 'getEvents' | 'getHistory'>;
   achievements?: Pick<PgAuthStore, 'countGameRequests'>;
   admin?: Pick<AdminService, 'listUsers' | 'getUser' | 'createUser' | 'updateUser' | 'deleteUser' | 'dailyTasks' | 'dailyTaskRuns' | 'dailyTaskFailureDetails' | 'dailyTaskLogs' | 'interruptDailyTask' | 'monthlyStats'>;
   qqCaptures?: Pick<QqCaptureService, 'upload' | 'list'> & Partial<Pick<QqCaptureService, 'initialize'>>;
@@ -55,7 +55,7 @@ function cookieOptions(req: Request): CookieOptions {
 function logPath(req: Request): string {
   const path = req.originalUrl.split('?')[0].replace(/\/[0-9a-f-]{36}(?=\/|$)/gi, '/:id');
   // Unknown paths can contain arbitrary user input; never include them in diagnostics.
-  return /^\/api\/(?:health|achievements|auth\/(?:me|login|register|logout)|qq-captures|qq-authorizations(?:\/:id)?|login-sessions(?:\/(?:active|:id)(?:\/(?:refresh|qr))?)?|task-runs\/(?:latest|:id\/events)|admin\/(?:users(?:\/:id)?|monthly-stats|daily-tasks(?:\/runs|\/:id\/(?:failure-details|logs|interrupt))?|registration-applications(?:\/:id\/review)?))$/.test(path)
+  return /^\/api\/(?:health|achievements|auth\/(?:me|login|register|logout)|qq-captures|qq-authorizations(?:\/:id)?|login-sessions(?:\/(?:active|:id)(?:\/(?:refresh|qr))?)?|task-runs\/(?:latest|history|:id\/events)|admin\/(?:users(?:\/:id)?|monthly-stats|daily-tasks(?:\/runs|\/:id\/(?:failure-details|logs|interrupt))?|registration-applications(?:\/:id\/review)?))$/.test(path)
     ? path : '/api/unknown';
 }
 
@@ -293,6 +293,10 @@ export function createApp(config: Config, { events, auth, storage, runs, achieve
       latest = await runs.getLatest(userId);
     }
     res.json(latest);
+  });
+  app.get('/api/task-runs/history', async (_req, res) => {
+    if (!runs) throw new ApiError(503, '任务日志服务尚未配置。', 'TASK_RUNS_UNAVAILABLE');
+    res.json(await runs.getHistory((res.locals.user as User).id));
   });
   app.get('/api/task-runs/:id/events', async (req, res) => {
     const id = sessionId(req);

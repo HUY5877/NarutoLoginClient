@@ -119,7 +119,7 @@ test('main task selection preserves task options and session ownership', { skip:
         submit: request => session('queued', request.postDataJSON().userOptions),
         detail: () => session('qr_ready', weeklyOptions),
         refresh: () => ({ ...session('qr_ready', weeklyOptions), qrRevision: revisionId }),
-        latest: () => ({ task: null, run: null }),
+        latest: () => ({ task: null, run: null }), history: () => ({ items: [] }),
         events: (taskId, url) => ({ task: { ...session('qr_ready', weeklyOptions), id: taskId },
           run: { taskId, status: 'waiting_scan', updatedAt: new Date().toISOString(), startedAt: null, finishedAt: null },
           logs: [], nextCursor: url.searchParams.get('after') || '0-0', hasMore: false, truncated: false }) };
@@ -148,6 +148,7 @@ test('main task selection preserves task options and session ownership', { skip:
           body = await state.latest();
           if (!('run' in body)) body.run = body.task ? (await state.events(body.task.id, new URL(`${origin}/events?after=0-0`))).run : null;
         }
+        else if (url.pathname === '/api/task-runs/history') body = await state.history();
         else if (/^\/api\/task-runs\/[^/]+\/events$/.test(url.pathname)) body = await state.events(url.pathname.split('/')[3], url);
         else {
           state.errors.push(`Unexpected mocked API: ${request.method()} ${url.pathname}`);
@@ -290,6 +291,9 @@ test('main task selection preserves task options and session ownership', { skip:
           await trigger.focus();
           await f.page.keyboard.press('Enter');
           const drawer = taskDrawer(f.page);
+          const summary = drawer.locator('summary[data-current-task-details]');
+          assert.equal(await summary.evaluate(element => element.parentElement.open), false);
+          await summary.press('Enter');
           await drawer.getByLabel('任务执行进度', { exact: true }).waitFor();
           const question = drawer.getByRole('button', { name: '我应该用哪个手机 App 扫码？', exact: true });
           await question.press('Enter');
@@ -327,6 +331,41 @@ test('main task selection preserves task options and session ownership', { skip:
       } finally { await f.close(); }
     });
 
+    await t.test('opening task records reads the signed-in history and renders each task independently', async () => {
+      const f = await fixture();
+      try {
+        const createdAt = '2026-10-04T08:30:00.000Z';
+        const items = [
+          [sessionId, 'completed', 'android_qq', 20, '已完成', 100],
+          [revisionId, 'running_daily', 'ios_wechat', 5, '进行中', 25],
+          ['33333333-3333-4333-8333-333333333333', 'failed', 'android_wechat', 8, '未完成', 40],
+        ];
+        f.state.history = () => ({ items: items.map(([id, status, loginType, actionIndex]) => ({
+          task: { id, createdAt, expiresAt: createdAt, status: 'expired', userOptions: weeklyOptions, loginType },
+          run: { taskId: id, status, updatedAt: createdAt, startedAt: createdAt,
+            finishedAt: status === 'running_daily' ? null : createdAt, actionIndex, actionTotal: 20 },
+        })) });
+        const reads = () => f.state.calls.filter(call => call.path === '/api/task-runs/history');
+        await f.open();
+        assert.equal(reads().length, 0);
+        await drawerTrigger(f.page).click();
+        const drawer = taskDrawer(f.page);
+        for (const [id, , , , label, percent] of items) {
+          const record = drawer.locator(`[data-task-id="${id}"]`);
+          await record.getByText(label, { exact: true }).waitFor();
+          assert.equal(await record.getByRole('progressbar').getAttribute('aria-valuenow'), String(percent));
+          assert.equal(await record.locator('time').getAttribute('datetime'), createdAt);
+          assert.equal(await record.getByText(id, { exact: true }).isVisible(), true);
+        }
+        const running = drawer.locator(`[data-task-id="${revisionId}"]`);
+        assert.equal(await running.getByText('iOS 微信区', { exact: true }).isVisible(), true);
+        assert.equal(await running.getByText('动作 5 / 20', { exact: true }).isVisible(), true);
+        assert.equal(await drawer.locator('details[open]').count(), 0);
+        assert.equal(reads().length, 1);
+        assert.deepEqual(loginCalls(f.state), []);
+      } finally { await f.close(); }
+    });
+
     await t.test('logging in preserves the guest weekly choice and submits it only after the task button', async () => {
       const f = await fixture({}, false);
       try {
@@ -360,8 +399,12 @@ test('main task selection preserves task options and session ownership', { skip:
         await selectTask(f.page, 'arena_weekly');
         await generate(f.page).click();
         await waitFor(() => loginCalls(f.state).length === 1, 'Submission should first check the active session');
-        assert.equal(await daily(f.page).isDisabled(), true);
-        assert.equal(await weekly(f.page).isDisabled(), true);
+        const qrDialog = f.page.getByRole('dialog', { name: '扫码授权登录', exact: true });
+        await qrDialog.getByRole('button', { name: '关闭', exact: true }).waitFor();
+        assert.equal(await qrDialog.getByRole('img', { name: /登录二维码/ }).count(), 0);
+        assert.equal(await f.page.locator('[role=tab][data-slot=tabs-trigger]:disabled').count(), 2);
+        assert.equal(await f.page.locator('#run-options').isVisible(), true);
+        assert.equal(await f.page.locator('#run-options button').first().isDisabled(), true);
         gate.resolve();
         await f.page.locator('img[src^="blob:"]').waitFor();
         assert.deepEqual(posts(f.state)[0].body.userOptions, weeklyOptions);
@@ -439,6 +482,7 @@ test('main task selection preserves task options and session ownership', { skip:
         try {
           await rerun.click();
           await waitFor(() => loginCalls(f.state).length === 1, 'A new request first checks for an active session');
+          await f.page.getByRole('dialog', { name: '扫码授权登录', exact: true }).getByRole('button', { name: '关闭', exact: true }).click();
           await rerun.waitFor({ state: 'hidden' });
           assert.equal(await card.getByText('任务已完成', { exact: true }).count(), 0);
           assert.equal(await card.getByRole('button', { name: '本次申请详情', exact: true }).count(), 0);

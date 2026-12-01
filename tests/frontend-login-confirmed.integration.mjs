@@ -22,6 +22,7 @@ try {
 
 const taskId = '11111111-1111-4111-8111-111111111111';
 const oldId = '22222222-2222-4222-8222-222222222222';
+const qrDialog = page => page.getByRole('dialog', { name: '扫码授权登录', exact: true });
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7nwAAAAASUVORK5CYII=', 'base64');
 function deferred() { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; }
 async function until(check) {
@@ -62,6 +63,7 @@ test('QR authorization confirmation and queue expiry', { skip: skip || false, ti
         let body;
         if (url.pathname === '/api/health') body = { ok: true, environment: 'development' };
         else if (url.pathname === '/api/achievements') body = { totalRequests: 0 };
+        else if (url.pathname === '/api/task-runs/history' && route.request().method() === 'GET') body = { items: [] };
         else if (url.pathname === '/api/auth/me') body = { user: { id: 'confirmed-user', username: '授权测试', isAdmin: false } };
         else if (url.pathname === '/api/login-sessions/active') body = { session, showGetButton: false };
         else if (url.pathname === `/api/login-sessions/${taskId}`) {
@@ -101,11 +103,14 @@ test('QR authorization confirmation and queue expiry', { skip: skip || false, ti
         const f = await fixture({ sessionStatus: 'queued', runStatus: null });
         try {
           await f.page.getByRole('button', { name: '获取授权二维码', exact: true }).click();
-          await f.page.locator('.qr-copy').getByText('申请已收到，正在排队', { exact: true }).waitFor();
+          const dialog = qrDialog(f.page);
+          await dialog.getByText('申请已收到，正在排队', { exact: true }).waitFor();
+          assert.equal(await dialog.getByRole('button', { name: '进入任务台', exact: true }).count(), 0);
           if (source === 'clock') await f.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 120_000; });
           else if (source === 'api-expired') f.state.detailStatus = 'expired';
           else f.state.detailHttpStatus = 410;
-          await f.page.getByText('服务器可用实例紧张，请稍后再试。', { exact: true }).first().waitFor();
+          await dialog.getByText('服务器可用实例紧张，请稍后再试。', { exact: true }).waitFor();
+          await dialog.getByRole('button', { name: '关闭', exact: true }).click();
           const qrStage = (await openDrawer(f.page)).getByLabel('任务执行进度', { exact: true }).locator('[data-stage="qr"][data-state="failed"]');
           assert.match(await qrStage.innerText(), /服务器可用实例紧张，请稍后再试/);
           await closeDrawer(f.page);
@@ -125,10 +130,8 @@ test('QR authorization confirmation and queue expiry', { skip: skip || false, ti
           await f.page.getByLabel(/^剩余 \d+ 秒$/).waitFor();
           await until(() => f.state.calls.includes(`/api/task-runs/${taskId}/events`));
           await f.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 120_000; });
-          if (sessionStatus === 'qr_ready') {
-            await f.page.locator('.qr-auth-dialog').getByText('等待登录超时', { exact: true }).waitFor();
-            await f.page.keyboard.press('Escape');
-          }
+          await qrDialog(f.page).getByText('等待登录超时', { exact: true }).waitFor();
+          await f.page.keyboard.press('Escape');
           await f.page.locator('.task-result').getByRole('heading', { name: '等待登录超时', exact: true }).waitFor();
           assert.doesNotMatch(await f.page.locator('body').innerText(), /实例紧张|排队超时/);
         } finally { await f.close(); }
@@ -146,10 +149,13 @@ test('QR authorization confirmation and queue expiry', { skip: skip || false, ti
         assert.match(await image.getAttribute('alt'), /手机QQ扫码授权/);
         assert.doesNotMatch(await f.page.locator('body').innerText(), /模拟二维码|模拟登录演示|不能授权或登录真实账号/);
         f.state.status = 'finishing_login';
-        await f.page.locator('.qr-auth-dialog').getByText('正在进入游戏', { exact: true }).first().waitFor();
+        const dialog = qrDialog(f.page);
+        await dialog.getByText('扫码成功 · 授权已接收', { exact: true }).waitFor();
+        assert.equal(await dialog.getAttribute('data-success'), 'true');
+        await dialog.getByText('正在进入游戏', { exact: true }).waitFor();
         assert.equal(await image.count(), 0);
         assert.equal(await countdown.count(), 0);
-        await f.page.keyboard.press('Escape');
+        await dialog.getByRole('button', { name: '进入任务台', exact: true }).click();
         const before = f.state.calls.filter(value => value.startsWith('/api/login-sessions')).length;
         await f.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 120_000; });
         await f.page.waitForTimeout(1_100); // Exercise the existing once-per-second expiry effect.
@@ -261,8 +267,7 @@ test('QR authorization confirmation and queue expiry', { skip: skip || false, ti
       const f = await fixture({ runStatus: 'running_daily', dailyStarted: true, secretRealmCompleted: true, mobile: true });
       try {
         await f.page.locator('.login-card').getByText('日常任务已初步完成', { exact: true }).first().waitFor();
-        await f.page.getByRole('button', { name: '任务进度与记录', exact: true }).click();
-        const sheet = f.page.getByRole('dialog', { name: '本次任务', exact: true });
+        const sheet = await openDrawer(f.page);
         await sheet.getByLabel('任务整体状态', { exact: true }).filter({ hasText: /^日常任务已初步完成$/ }).waitFor();
         await sheet.getByText('日常任务已初步完成，还在扫荡未用完的秘境扫荡券。', { exact: true }).last().waitFor();
         f.state.status = 'failed'; f.state.errorCode = 'daily_timeout';

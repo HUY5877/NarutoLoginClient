@@ -15,6 +15,8 @@
 .backdrop-layer--bg {
   inset: -5%;
   transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.prototype-backdrop[data-parallax] .backdrop-layer--bg {
   transform: translate3d(calc(var(--px) * -14px), calc(var(--py) * -10px), 0) scale(1.02);
 }
 .prototype-backdrop .backdrop-layer--bg img {
@@ -22,6 +24,7 @@
   height: 100%;
   object-fit: cover;
   object-position: center 32%;
+  filter: none;
   animation: ken-burns 46s ease-in-out infinite alternate;
 }
 @keyframes ken-burns {

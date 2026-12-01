@@ -113,8 +113,11 @@
 .main-task-tabs .login-card [data-slot='card-description'] { color: var(--scene-muted); font-size: .8125rem; line-height: 1.6; }
 .main-task-tabs .login-card [data-slot='card-action'] [data-slot='badge'] { border: 1px solid #f6e6c829; border-radius: 999px; padding: .28rem .55rem; color: #cfc8ba; background: #fff4dd0d; }
 .main-task-tabs .login-card > [data-slot='card-content'] { padding: 0; align-items: stretch; }
+.login-shell:has(.login-card[data-behind-qr]) .main-task-trigger:disabled,
+.login-card[data-behind-qr] :is(.login-action, .login-channel-trigger):disabled { opacity: 1; }
 .main-task-tabs .run-options, .main-task-tabs .login-action, .main-task-tabs .next-run-config, .main-task-tabs .task-result { max-width: none; }
 .run-options > .login-channel { margin-top: .65rem; }
+.login-card[data-behind-qr] .run-options > .login-channel { margin-top: 0; }
 .run-options > .equipment-options { margin-top: .85rem; }
 .run-options > .secret-realm-options { margin-top: 1.05rem; }
 .run-options > :is(.login-channel, .secret-realm-options) > label { display: block; margin-bottom: .45rem; font-size: .8125rem; font-weight: 600; color: #e8e0cf; }

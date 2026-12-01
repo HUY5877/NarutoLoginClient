@@ -76,6 +76,7 @@ export function VillageBackdrop() {
         const py = e.clientY / window.innerHeight - 0.5;
         shell.style.setProperty("--px", px.toFixed(3));
         shell.style.setProperty("--py", py.toFixed(3));
+        shell.toggleAttribute('data-parallax', true);
       });
     };
     if (parallax) window.addEventListener("pointermove", onMove, { passive: true });
@@ -83,6 +84,7 @@ export function VillageBackdrop() {
       cancelAnimationFrame(raf.current);
       window.removeEventListener("pointermove", onMove);
       document.removeEventListener('visibilitychange', visibility);
+      shell.removeAttribute('data-parallax');
       shell.style.removeProperty('--px');
       shell.style.removeProperty('--py');
     };
@@ -128,7 +130,7 @@ export function VillageBackdrop() {
 export function QuoteTicker({ quotes }: { quotes: readonly string[] }) {
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)');
   if (!quotes.length) return null;
-  return <aside className="quote-ticker" aria-label="任务提示" tabIndex={reduced ? 0 : undefined}>
+  return <aside className="quote-ticker" aria-label="火影忍者台词" tabIndex={reduced ? 0 : undefined}>
     <div className="quote-track">
       {quotes.map((line, i) => <span key={i} className="quote-item">{line}</span>)}
       {quotes.map((line, i) => <span key={i} className="quote-item" aria-hidden="true">{line}</span>)}

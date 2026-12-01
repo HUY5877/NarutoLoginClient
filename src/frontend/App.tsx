@@ -26,6 +26,7 @@ import { QuoteTicker, SceneEffects, VillageBackdrop } from '@/components/village
 import { MobileVillageHero } from '@/components/mobile-village-hero';
 import { MobileTaskSheet } from '@/components/mobile-task-sheet';
 import { TaskProgressCards } from '@/components/task-progress-cards';
+import { TaskRecordList } from '@/components/task-record-list';
 import { SiteEnvironmentBadge } from '@/components/site-environment-badge';
 import { SiteAchievement } from '@/components/site-achievement';
 import { MainTaskSwitch } from '@/components/main-task-switch';
@@ -132,7 +133,7 @@ export default function App() {
   const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [qrDialogOpen, setQrDialogOpen] = useState(false);
-  const [openWhenReady, setOpenWhenReady] = useState(false);
+  const [qrFromNewRequest, setQrFromNewRequest] = useState(false);
   const showQrButton = useRef<HTMLButtonElement>(null);
   const startButton = useRef<HTMLButtonElement>(null);
   const detailsButton = useRef<HTMLButtonElement>(null);
@@ -177,7 +178,7 @@ export default function App() {
     setMobileDetailsOpen(false);
     setOptionsOpen(false);
     setQrDialogOpen(false);
-    setOpenWhenReady(false);
+    setQrFromNewRequest(false);
   }, [auth.user?.id]);
   const resumeSaved = canResumePending && showGetButton;
   useEffect(() => {
@@ -219,6 +220,8 @@ export default function App() {
   const canRefresh = !ended && !scanComplete && session && progress.taskId === session.id && remainingSeconds > 0
     && (ready || (canRetryQuery && session.status === 'qr_ready'));
   const resultTask = progress.taskId ? session ?? visibleRun.task : null;
+  const recordTask = progress.taskId === visibleRun.task?.id ? visibleRun.task
+    : progress.taskId === session?.id ? session : null;
   const resultTone = initialDailyCompletion ? 'partial' : progress.tone;
   const resultExpired = currentRun?.status === 'expired' || (!currentRun && phase === 'expired');
   const ResultIcon = resultTone === 'success' ? Check : resultExpired ? TimerOff : CircleAlert;
@@ -235,15 +238,7 @@ export default function App() {
   const lockedSettings = Boolean(auth.user && !ended && !canEditShownOptions);
   const canOpenQr = Boolean(ready || canRefresh);
 
-  useEffect(() => {
-    if (!openWhenReady) return;
-    if (ended || scanComplete || canRetryQuery) {
-      setOpenWhenReady(false);
-    } else if (ready && !authOpen && !mobileDetailsOpen && !document.querySelector('[role="dialog"][data-state="open"]')) {
-      setOpenWhenReady(false);
-      setQrDialogOpen(true);
-    }
-  }, [openWhenReady, ready, ended, scanComplete, canRetryQuery, authOpen, mobileDetailsOpen]);
+  const showFormBehindQr = qrDialogOpen && qrFromNewRequest;
 
   return (
     <div className="login-shell min-h-svh text-foreground" data-main-task={mainTask} data-running={lockedSettings}>
@@ -310,16 +305,16 @@ export default function App() {
           </Alert>
         )}
         <MainTaskSwitch value={mainTask} disabled={auth.loading || auth.busy || Boolean(auth.user && !canEditShownOptions)}
-          locked={Boolean(auth.user && !canEditShownOptions)} onChange={setMainTask}>
-          <Card className="login-card gap-0" data-authorized={authorizationComplete} data-phase={ended ? 'result' : ready ? 'qr_ready' : authorizationComplete ? 'authorized' : scanCaptured ? 'scan_captured' : phase}>
+          locked={Boolean(auth.user && !canEditShownOptions && !showFormBehindQr)} onChange={setMainTask}>
+          <Card className="login-card gap-0" data-behind-qr={showFormBehindQr || undefined} data-authorized={authorizationComplete} data-phase={ended ? 'result' : ready ? 'qr_ready' : authorizationComplete ? 'authorized' : scanCaptured ? 'scan_captured' : phase}>
             <CardHeader className="gap-2 px-6 pb-5 sm:px-8">
               <CardTitle role="heading" aria-level={2} className="flex items-center gap-2 text-lg font-semibold">
                 任务工作台
               </CardTitle>
-              {phase === 'idle' && !ended && !scanComplete && !resumeSaved && <CardDescription className="text-sm">
+              {(showFormBehindQr || phase === 'idle' && !ended && !scanComplete && !resumeSaved) && <CardDescription className="text-sm">
                 {auth.user ? isArenaWeekly ? villageCopy.arena : villageCopy.workbench : villageCopy.visitor}
               </CardDescription>}
-              {auth.user && !ended && !lockedSettings && <CardAction>
+              {auth.user && (showFormBehindQr || !ended && !lockedSettings) && <CardAction>
                 <Badge variant="secondary" className="gap-1.5 font-normal">
                   <Smartphone aria-hidden="true" />
                   {loginTypeLabels[displayedLoginType]}
@@ -329,7 +324,7 @@ export default function App() {
             <Separator />
 
             <CardContent className="flex flex-col items-center px-6 py-8 sm:px-8 sm:py-9">
-              {ended ? (
+              {ended && !qrDialogOpen ? (
                 <section className="task-result" data-tone={resultTone} role="status" aria-live="polite" aria-atomic="true">
                   <span className="task-result-icon"><ResultIcon aria-hidden="true" /></span>
                   <h3>{progress.summary}</h3>
@@ -365,7 +360,7 @@ export default function App() {
                 )}
               </div>}
 
-              {canRetryQuery && error && (
+              {!qrDialogOpen && canRetryQuery && error && (
                 <Alert variant="destructive" className="mt-5">
                   <CircleAlert aria-hidden="true" />
                   <AlertTitle>申请状态暂时无法确认</AlertTitle>
@@ -373,21 +368,25 @@ export default function App() {
                 </Alert>
               )}
 
-              {canRetryQuery && auth.user && (
+              {!qrDialogOpen && canRetryQuery && auth.user && (
                 <Button type="button" size="lg" className="login-action mt-6 h-12 w-full max-w-sm gap-2"
                   disabled={auth.busy} onClick={() => {
-                    setOpenWhenReady(true);
-                    if (!taskRun.restored) taskRun.retry(); else void retryQuery();
+                    if (!taskRun.restored) { taskRun.retry(); return; }
+                    if (session || canResumePending) {
+                      setQrFromNewRequest(false);
+                      setQrDialogOpen(true);
+                    }
+                    void retryQuery();
                   }}>
                   <RefreshCw aria-hidden="true" />{taskRun.restored && canResumePending ? '继续本次申请' : '重试连接'}
                 </Button>
               )}
-              {canOpenQr && <Button ref={showQrButton} type="button" size="lg" className="login-action gap-2"
-                disabled={auth.busy} onClick={() => { setOpenWhenReady(false); setQrDialogOpen(true); }}>
+              {canOpenQr && !showFormBehindQr && <Button ref={showQrButton} type="button" size="lg" className="login-action gap-2"
+                disabled={auth.busy} onClick={() => { setQrFromNewRequest(false); setQrDialogOpen(true); }}>
                 <QrCode aria-hidden="true" />查看授权二维码
               </Button>}
 
-              {auth.user && ended && canStart && <div className="next-run-config">
+              {!qrDialogOpen && auth.user && ended && canStart && <div className="next-run-config">
                 <div className="next-run-heading">
                   <h3>下次运行计划</h3>
                   <Button variant="ghost" type="button" size="sm" aria-expanded={optionsOpen} aria-controls="run-options"
@@ -397,13 +396,13 @@ export default function App() {
                 </div>
                 {!optionsOpen && <p>{settingsPreview}</p>}
               </div>}
-              {lockedSettings && (progress.taskId || awaitingSubmission || canResumePending) && (
+              {!showFormBehindQr && lockedSettings && (progress.taskId || awaitingSubmission || canResumePending) && (
                 <section className="locked-config" aria-label="本次任务配置">
                   <Settings2 aria-hidden="true" />
                   <div><h3>本次任务配置</h3><p>{settingsPreview}</p></div>
                 </section>
               )}
-              <div id="run-options" className="run-options w-full max-w-sm" hidden={lockedSettings || (ended && (!canStart || !optionsOpen))}>
+              <div id="run-options" className="run-options w-full max-w-sm" hidden={!showFormBehindQr && (lockedSettings || (ended && (!canStart || !optionsOpen)))}>
               {auth.user && (
                 <div className="login-channel mt-6 w-full max-w-sm space-y-2">
                   <label id="login-channel-label" htmlFor="login-channel-trigger" className="text-sm font-medium">账号归属</label>
@@ -442,7 +441,7 @@ export default function App() {
               )}
 
               {auth.user && !isArenaWeekly && (
-                <label className="equipment-options mt-6 flex w-full max-w-sm items-start gap-3 rounded-xl border border-primary/15 bg-white/40 px-4 py-3" data-editable={canEditShownOptions}>
+                <label className="equipment-options mt-6 flex w-full max-w-sm items-start gap-3 rounded-xl border border-primary/15 bg-white/40 px-4 py-3" data-editable={showFormBehindQr || canEditShownOptions}>
                   <span className="equipment-switch">
                     <input
                       type="checkbox"
@@ -491,34 +490,39 @@ export default function App() {
               )}
 
               </div>
-              {!auth.loading && (!auth.user || canStart) && <Button
+              {!auth.loading && (showFormBehindQr || !auth.user || canStart) && <Button
                 ref={startButton}
                 type="button"
                 size="lg"
                 className="login-action mt-6 h-12 w-full max-w-sm gap-2 text-sm font-semibold"
                 onClick={() => {
                   if (!auth.user) { openLogin(); return; }
-                  setOpenWhenReady(true);
+                  setQrFromNewRequest(true);
+                  setQrDialogOpen(true);
                   setOptionsOpen(false);
                   setSubmissionRevision(acceptedRevision);
                   startLogin();
                 }}
-                disabled={auth.busy}
+                disabled={auth.busy || showFormBehindQr}
               >
-                {!auth.user ? <LogIn aria-hidden="true" /> : phase === 'idle' ? <QrCode aria-hidden="true" />
+                {!auth.user ? <LogIn aria-hidden="true" /> : showFormBehindQr || phase === 'idle' ? <QrCode aria-hidden="true" />
                     : <RefreshCw aria-hidden="true" />}
-                {!auth.user ? '登录后获取二维码' : resumeSaved ? '继续本次申请' : ended ? '再次运行' : '获取授权二维码'}
-                {phase === 'idle' && !auth.loading && <ArrowRight className="cta-arrow" aria-hidden="true" />}
+                {!auth.user ? '登录后获取二维码' : showFormBehindQr ? '获取授权二维码' : resumeSaved ? '继续本次申请' : ended ? '再次运行' : '获取授权二维码'}
+                {(showFormBehindQr || phase === 'idle') && !auth.loading && <ArrowRight className="cta-arrow" aria-hidden="true" />}
               </Button>}
-              {!ended && !scanComplete && <p className="qr-sharing-note mt-3 flex items-start gap-1.5 text-center text-xs leading-5 text-muted-foreground">
+              {(showFormBehindQr || !ended && !scanComplete) && <p className="qr-sharing-note mt-3 flex items-start gap-1.5 text-center text-xs leading-5 text-muted-foreground">
                 <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                {session?.loginStartedAt ? villageCopy.refreshLimit : villageCopy.timeLimit}
+                {!showFormBehindQr && session?.loginStartedAt ? villageCopy.refreshLimit : villageCopy.timeLimit}
               </p>}
-              <MobileTaskSheet open={mobileDetailsOpen} onOpenChange={setMobileDetailsOpen} mainTask={progress.mainTask} triggerRef={detailsButton}>
-                <TaskProgressCards progress={progress}>
-                  {auth.user && (visibleRun.task || visibleRun.error) && <TaskRunPanel view={visibleRun} retry={taskRun.retry} />}
-                  {progress.taskId && <p className="task-sheet-session">申请编号 <code>{progress.taskId}</code></p>}
-                </TaskProgressCards>
+              <MobileTaskSheet open={mobileDetailsOpen} onOpenChange={setMobileDetailsOpen} triggerRef={detailsButton}>
+                <TaskRecordList key={auth.user?.id ?? 'visitor'} userId={auth.user?.id ?? null}
+                  current={recordTask ? { task: recordTask, run: currentRun?.taskId === recordTask.id ? currentRun : null } : null}
+                  onUnauthorized={auth.handleUnauthorized}>
+                  <TaskProgressCards progress={progress}>
+                    {auth.user && (visibleRun.task || visibleRun.error) && <TaskRunPanel view={visibleRun} retry={taskRun.retry} />}
+                    {progress.taskId && <p className="task-sheet-session">申请编号 <code>{progress.taskId}</code></p>}
+                  </TaskProgressCards>
+                </TaskRecordList>
               </MobileTaskSheet>
             </CardContent>
           </Card>
@@ -530,7 +534,7 @@ export default function App() {
         phase={phase} progress={progress} session={session} qrUrl={ready ? qrUrl : null}
         channelLabel={loginTypeLabels[displayedLoginType]} scanApp={scanApp}
         remainingSeconds={remainingSeconds} countdown={countdown} authorized={authorizationComplete}
-        scanCaptured={scanCaptured} ended={ended} onImageError={handleQrError}
+        scanCaptured={scanCaptured} ended={ended} pendingLabel={statusLabel} onImageError={handleQrError}
         onRefresh={canRefresh && !auth.busy ? () => { void refreshQr(); } : undefined}
         onRetry={canRetryQuery && !auth.busy ? () => { if (!taskRun.restored) taskRun.retry(); else void retryQuery(); } : undefined}
         retryLabel={taskRun.restored && canResumePending ? '继续本次申请' : undefined} retrying={retrying} error={error}
