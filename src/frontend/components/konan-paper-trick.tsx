@@ -1,6 +1,21 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { PaperButterfly } from '@/components/konan-portrait';
 import './konan-paper-trick.css';
+
+export function PaperButterfly() {
+  return <>
+    <g className="konan-butterfly-wing konan-butterfly-wing-left">
+      <path d="M0 0L-54-62-47-7-23 12Z" fill="#faf5ef" stroke="#978aa4" strokeWidth="2" />
+      <path d="M0 0L-54-62-23 12Z" fill="#d9d0df" />
+      <path d="M0 0L-31 22-10 34Z" fill="#eee6f2" stroke="#978aa4" strokeWidth="2" />
+    </g>
+    <g className="konan-butterfly-wing konan-butterfly-wing-right">
+      <path d="M0 0L54-62 47-7 23 12Z" fill="#fffaf4" stroke="#978aa4" strokeWidth="2" />
+      <path d="M0 0L54-62 23 12Z" fill="#e2d9e7" />
+      <path d="M0 0L31 22 10 34Z" fill="#f6eef7" stroke="#978aa4" strokeWidth="2" />
+    </g>
+    <path d="M0-8 3 4 0 18-3 4Z" fill="#88778f" />
+  </>;
+}
 
 // Each path starts at the fingertip, the origin of the flock's viewBox.
 const flights = [

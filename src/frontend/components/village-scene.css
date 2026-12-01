@@ -1,0 +1,311 @@
+/* ============ 背景分层（视差） ============ */
+.village-backdrop.prototype-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: #14171a;
+  pointer-events: none;
+}
+.backdrop-layer {
+  position: absolute;
+  inset: -4%;
+  will-change: transform;
+}
+.backdrop-layer--bg {
+  inset: -5%;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.prototype-backdrop .backdrop-layer--bg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 32%;
+  filter: none;
+  animation: ken-burns 46s ease-in-out infinite alternate;
+}
+@keyframes ken-burns {
+  from { transform: scale(1.02) translate(0, 0); }
+  to { transform: scale(1.1) translate(-1.2%, -1.6%); }
+}
+@media (min-width: 800px) {
+  .backdrop-layer--bg { inset: 0; }
+  .prototype-backdrop .backdrop-layer--bg img {
+    /* 桌面背景与正式站采用相同的取景。 */
+    object-position: center 37%;
+    animation: none;
+  }
+}
+.backdrop-layer--clouds {
+  inset: -6%;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translate3d(calc(var(--px) * -30px), calc(var(--py) * -18px), 0);
+  opacity: 0.55;
+}
+.cloud-blob {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgb(255 246 223 / 0.16), transparent 65%);
+  filter: blur(6px);
+  animation: cloud-drift 60s ease-in-out infinite alternate;
+}
+.backdrop-layer--beams {
+  inset: -4%;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translate3d(calc(var(--px) * -22px), calc(var(--py) * -14px), 0);
+}
+.sunbeam {
+  position: absolute;
+  top: -10%;
+  height: 130%;
+  background: linear-gradient(90deg, transparent, rgb(255 246 223 / 0.13) 42% 58%, transparent);
+  transform: skewX(-24deg);
+  animation: sunbeam-breathe 9s ease-in-out infinite;
+}
+@keyframes sunbeam-breathe {
+  0%, 100% { opacity: 0.35; transform: translateX(-18px) skewX(-24deg); }
+  50% { opacity: 0.9; transform: translateX(18px) skewX(-24deg); }
+}
+@keyframes cloud-drift {
+  from { transform: translate(-6%, 2%); }
+  to { transform: translate(7%, -4%); }
+}
+.backdrop-layer--petals-far,
+.backdrop-layer--petals-near {
+  inset: -4%;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.backdrop-layer--petals-far {
+  transform: translate3d(calc(var(--px) * -42px), calc(var(--py) * -26px), 0);
+}
+.backdrop-layer--petals-near {
+  transform: translate3d(calc(var(--px) * -60px), calc(var(--py) * -38px), 0);
+}
+.petal {
+  position: absolute;
+  top: -4%;
+  display: block;
+  width: var(--size);
+  aspect-ratio: 1.65;
+  border-radius: 60% 20%;
+  background: linear-gradient(140deg, #fff9e9 0 44%, #d8c9c0 46% 53%, #efe3d4 55%);
+  opacity: 0;
+  animation: petal-fall var(--dur) linear var(--delay) infinite;
+  will-change: transform, opacity;
+}
+.petal--far {
+  background: #f4eedc;
+  filter: blur(0.8px);
+  border-radius: 50% 30%;
+}
+@keyframes petal-fall {
+  0% { opacity: 0; transform: translate3d(0, -2vh, 0) rotate(var(--rot)) ; }
+  12% { opacity: var(--op); }
+  50% { transform: translate3d(var(--sway), 52vh, 0) rotate(calc(var(--rot) + 160deg)) scaleY(0.75); }
+  88% { opacity: var(--op); }
+  100% { opacity: 0; transform: translate3d(calc(var(--sway) * 1.6), 108vh, 0) rotate(calc(var(--rot) + 340deg)); }
+}
+.village-backdrop.prototype-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgb(13 16 19 / 0.42), transparent 46%),
+    linear-gradient(0deg, rgb(13 16 19 / 0.55), transparent 52%),
+    linear-gradient(180deg, rgb(13 16 19 / 0.28), transparent 22%);
+  pointer-events: none;
+}
+
+
+/* ============ 小南场景 ============ */
+.konan-scene {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  width: min(30vw, 30rem, 46svh);
+  aspect-ratio: 2 / 3;
+  pointer-events: none;
+}
+.konan-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom right;
+  filter: drop-shadow(-12px 8px 30px rgb(0 0 0 / 0.45));
+  mask-image: linear-gradient(#000 88%, transparent);
+  -webkit-mask-image: linear-gradient(#000 88%, transparent);
+  user-select: none;
+  -webkit-user-drag: none;
+}
+/* 蝴蝶 */
+.konan-butterfly {
+  position: absolute;
+  left: var(--finger-x);
+  top: var(--finger-y);
+  translate: -50% -62.75%;
+  width: 15%;
+  aspect-ratio: 108 / 96;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgb(0 0 0 / 0.35));
+}
+/* 气泡 */
+.konan-bubble {
+  position: absolute;
+  right: 78%;
+  top: 6%;
+  width: 12.5rem;
+  padding: 0.7rem 0.9rem 0.75rem;
+  border: 1px solid #a28a65;
+  border-radius: 0.9rem 0.9rem 0.25rem 0.9rem;
+  background: #fff5df;
+  box-shadow: 0 0.3rem 1rem rgb(20 15 8 / 0.4);
+  color: #352b25;
+  pointer-events: auto;
+  animation: bubble-in 0.6s 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes bubble-in {
+  from { opacity: 0; transform: scale(0.6) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.konan-bubble::after {
+  content: "";
+  position: absolute;
+  top: 46%;
+  right: -0.42rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: solid #a28a65;
+  border-width: 1px 1px 0 0;
+  background: #fff5df;
+  transform: skewY(15deg) rotate(45deg);
+}
+.bubble-heading { display: block; color: #78552c; font-size: 0.72rem; font-weight: 700; margin-bottom: 0.15rem; }
+.bubble-message { display: block; font-size: 0.84rem; line-height: 1.5; min-height: 2.5em; }
+.bubble-caret {
+  display: inline-block;
+  width: 2px;
+  height: 0.95em;
+  margin-left: 1px;
+  vertical-align: -0.12em;
+  background: #78552c;
+  animation: caret-blink 0.8s steps(1) infinite;
+}
+@keyframes caret-blink { 50% { opacity: 0; } }
+.bubble-group { display: flex; align-items: baseline; gap: 0.4rem; color: #64401c; font-size: 0.72rem; font-weight: 600; margin-top: 0.2rem; white-space: nowrap; }
+.bubble-group strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.konan-petals { position: absolute; inset: -20% -30%; pointer-events: none; overflow: visible; }
+
+/* ============ 查克拉鼠标拖尾 ============ */
+.chakra-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+}
+
+/* ============ 纸手里剑爆裂 ============ */
+.burst-layer { position: fixed; inset: 0; z-index: 80; pointer-events: none; }
+.burst-ring {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid rgb(255 209 102 / 0.8);
+  border-radius: 50%;
+  animation: burst-ring 0.7s ease-out both;
+}
+@keyframes burst-ring {
+  from { opacity: 0.9; transform: scale(0.4); }
+  to { opacity: 0; transform: scale(9); }
+}
+.burst-shuriken {
+  position: absolute;
+  width: var(--sz);
+  height: var(--sz);
+  margin: calc(var(--sz) / -2) 0 0 calc(var(--sz) / -2);
+  animation: burst-fly 0.85s cubic-bezier(0.16, 0.84, 0.44, 1) both;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.4));
+}
+.burst-shuriken img { width: 100%; height: 100%; }
+@keyframes burst-fly {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(0.4); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--tx), var(--ty)) rotate(var(--rot)) scale(1); }
+}
+.burst-flash {
+  position: absolute;
+  width: 60px;
+  height: 60px;
+  margin: -30px 0 0 -30px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(255 236 190 / 0.9), transparent 65%);
+  animation: burst-flash 0.45s ease-out both;
+}
+@keyframes burst-flash {
+  from { opacity: 1; transform: scale(0.3); }
+  to { opacity: 0; transform: scale(2.2); }
+}
+
+
+/* ============ 底部格言跑马灯 ============ */
+.quote-ticker {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  height: 2rem;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border-top: 1px solid rgb(255 244 221 / 0.1);
+  background: linear-gradient(90deg, rgb(16 18 20 / 0.82), rgb(22 20 24 / 0.72), rgb(16 18 20 / 0.82));
+  backdrop-filter: blur(10px);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+.quote-track {
+  display: flex;
+  gap: 3rem;
+  white-space: nowrap;
+  padding-left: 3rem;
+  animation: marquee 36s linear infinite;
+  will-change: transform;
+}
+.quote-ticker:hover .quote-track { animation-play-state: paused; }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.quote-item { font-size: 0.72rem; color: rgb(255 236 200 / 0.72); letter-spacing: 0.12em; display: inline-flex; align-items: center; gap: 3rem; }
+.quote-item::after { content: "✦"; color: #e8c891; font-size: 0.6rem; }
+
+.prototype-backdrop { --px: 0; --py: 0; }
+.prototype-backdrop .backdrop-layer--bg picture { display: block; width: 100%; height: 100%; }
+.konan-figure { position: relative; width: 100%; height: 100%; pointer-events: auto; }
+.konan-butterfly svg { display: block; width: 100%; height: 100%; }
+.konan-bubble { z-index: 1; }
+.konan-petals { overflow: hidden; }
+.quote-track { min-width: max-content; }
+.quote-ticker { pointer-events: none; }
+.quote-track { pointer-events: auto; }
+.prototype-backdrop[data-paused] *, .konan-scene[data-paused] * { animation-play-state: paused; }
+@media (max-width: 799px) {
+  .konan-scene {
+    position: relative; inset: auto; display: flex; justify-content: flex-end;
+    width: 100%; height: clamp(10.5rem, 22svh, 13rem); margin-bottom: .5rem;
+    overflow: hidden; aspect-ratio: auto; z-index: 0;
+  }
+  .konan-figure { flex: none; height: 100%; width: auto; aspect-ratio: 2 / 3; margin-inline: .3rem 3%; }
+  .konan-bubble { position: relative; flex: none; align-self: flex-start; inset: auto; margin-top: .65rem; width: clamp(10rem, 36vw, 13rem); }
+  .konan-bubble::after { top: 30%; right: -.42rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prototype-backdrop *, .konan-scene, .konan-scene *, .quote-track { animation: none !important; transition: none !important; }
+  .prototype-backdrop .petal, .konan-petals .petal {
+    top: var(--still-top); opacity: var(--op); transform: rotate(var(--rot));
+  }
+  .prototype-backdrop .sunbeam, .prototype-backdrop .cloud-blob { opacity: .5; }
+  .bubble-caret { display: none; }
+  .quote-ticker { pointer-events: auto; overflow-x: auto; scrollbar-width: thin; }
+  .quote-ticker [aria-hidden='true'] { display: none; }
+}

@@ -155,7 +155,7 @@ export function deriveTaskProgress(input: ProgressInput) {
     const scanApp = loginScanApp(task.loginType ?? DEFAULT_LOGIN_TYPE);
     qr.description = qrReady ? (scanApp === 'QQ' ? '用手机 QQ 扫码' : '用手机微信扫码') : '二维码已生成';
     script.description = `登录游戏后执行${taskName}`;
-    summary = '等待扫码'; hint = '扫码登录成功后，第三阶段会显示脚本执行进度。';
+    summary = '等待扫码'; hint = '扫码登录成功后会自动执行任务。';
   } else {
     qr.state = 'active';
     qr.description = task.status === 'queued' && (!run || run.status === 'queued') ? '等待空闲服务器'

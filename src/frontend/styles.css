@@ -375,47 +375,6 @@
 }
 .login-action:active { transform: scale(.98); box-shadow: 0 2px 8px #b9a3cc26; }
 
-@media (min-width: 640px) {
-  .preparation-card {
-    --foreground: #39303d;
-    --card-foreground: #39303d;
-    --muted-foreground: #65566d;
-    --muted: #e8dfe9;
-    --primary: #786186;
-    --primary-foreground: #fff;
-    --destructive: #a84249;
-    --border: #97869e33;
-    color: var(--foreground);
-    background: linear-gradient(145deg, #f4edf4f0, #e5dce8ed);
-    border-color: #f5efec80;
-    box-shadow: 0 8px 28px #211b2733, inset 0 1px #ffffff80;
-  }
-
-  .preparation-card [data-slot='card-title'] > img {
-    filter: grayscale(1);
-  }
-
-  .preparation-card [data-slot='badge'] {
-    background: #7861860a;
-  }
-
-  .preparation-card [aria-current='step'] {
-    border-color: #9d80ae47;
-    background: #9d80ae14;
-  }
-
-  .preparation-card [data-slot='item-media'] {
-    border: 1px solid #97869e33;
-  }
-
-  .preparation-card [data-state='completed'] [data-slot='item-media'] { background: #d7e6d8; color: #50765f; }
-  .faq-card { background: #39313deb; }
-}
-
-.faq-card [data-slot='accordion-trigger']:hover {
-  color: var(--primary);
-}
-
 .qr-frame {
   position: relative;
   padding: 0.5rem;

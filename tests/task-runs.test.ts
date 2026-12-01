@@ -365,6 +365,33 @@ test('归属验证在读取 Redis 之前，不存在与他人任务均不暴露�
   assert.equal(f.connections, 0);
 });
 
+test('个人历史只批量读取本人的执行快照，保留已过期的申请和没有快照的记录', async () => {
+  const f = fixture();
+  const oldId = '123e4567-e89b-42d3-a456-426614174001';
+  const failedId = '123e4567-e89b-42d3-a456-426614174002';
+  const old = { ...event, id: oldId, createdAt: '2025-03-01T00:00:00.000Z' };
+  const failed: LoginEvent = { ...event, id: failedId, status: 'failed', finishedAt: at };
+  const service = new TaskRunService(f.config, { now: () => Date.parse(at) + 300_000, createDriver: () => f.driver,
+    store: { ...f.store, async getRecentForUser(userId, since, limit) {
+      assert.equal(since, null);
+      assert.equal(limit, 20);
+      return userId === owner ? [event, failed, old] : [];
+    } } });
+  assert.deepEqual(await service.getHistory('other-user'), { items: [] });
+  assert.equal(f.calls, 0);
+  const { items } = await service.getHistory(owner);
+  assert.deepEqual(items.map(item => [item.task.id, item.task.status, item.run?.status]), [
+    [id, 'expired', 'running_daily'], [failedId, 'failed', 'failed'], [oldId, 'expired', undefined],
+  ]);
+  assert.equal(items[0].run?.actionIndex, 2);
+  assert.equal(items[0].task.loginType, 'android_qq');
+  assert.deepEqual(items[0].task.userOptions, event.userOptions);
+  assert.equal(items[1].run?.finishedAt, at);
+  assert.equal(items[2].run, null);
+  assert.doesNotMatch(JSON.stringify(items), /accessToken|requestId|userId|private-worker|private-token|sequence|logs/);
+  assert.deepEqual(f.operations, [{ keys: [id, failedId, oldId].map(taskId => `naruto:login:tasks:runs:${taskId}`), arguments: [] }]);
+});
+
 test('二维码到期后继续读日常阶段，读取幂等且白名单过滤内部运行字段', async () => {
   const f = fixture();
   f.setSnapshot([JSON.stringify(run), [log(1, { time: at, level: 'INFO', message: '完成组织祈福',

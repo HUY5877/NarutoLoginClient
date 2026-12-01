@@ -76,6 +76,7 @@ test('刷新遇到未投递意图时恢复原申请并重读完整 run，不创�
   await withApi({ events: events({ create: async () => assert.fail('must not create another request'),
     getActive: async () => { resumes++; return task; } }), runs: {
     getLatest: async () => ({ task, run: ++reads === 1 ? null : run }),
+    getHistory: async () => assert.fail('no history lookup on the restoration endpoint'),
     getEvents: async () => assert.fail('no log polling in the restoration endpoint'),
   } }, async base => {
     const response = await fetch(`${base}/api/task-runs/latest`, { headers });
@@ -661,9 +662,10 @@ test('任务日志接口使用 Cookie 身份，独立于二维码过期且不调
   await withApi({ events: events({ create: unexpected, getForUser: unexpected, getActive: unexpected, recordStatus: unexpected }),
     storage: { exists: unexpected, read: unexpected }, runs: {
       async getLatest(userId) { calls.push(['latest', userId]); return { task, run }; },
+      async getHistory(userId) { calls.push(['history', userId]); return { items: userId === user.id ? [{ task, run }] : [] }; },
       async getEvents(taskId, userId, after) { calls.push(['events', taskId, userId, after]); return result; },
     } }, async base => {
-    for (const route of ['/api/task-runs/latest', `/api/task-runs/${id}/events`]) {
+    for (const route of ['/api/task-runs/latest', '/api/task-runs/history', `/api/task-runs/${id}/events`]) {
       const unauthenticated = await fetch(`${base}${route}`);
       assert.equal(unauthenticated.status, 401);
       assert.equal((await unauthenticated.json() as { code: string }).code, 'AUTH_REQUIRED');
@@ -676,19 +678,26 @@ test('任务日志接口使用 Cookie 身份，独立于二维码过期且不调
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await response.json(), result);
     await fetch(`${base}/api/task-runs/${id}/events`, { headers: otherHeaders });
-    assert.deepEqual(calls, [['latest', user.id], ['events', id, user.id, '123-4'], ['events', id, otherUser.id, '0-0']]);
+    const history = await fetch(`${base}/api/task-runs/history`, { headers });
+    assert.equal(history.status, 200);
+    assert.equal(history.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await history.json(), { items: [{ task, run }] });
+    const otherHistory = await fetch(`${base}/api/task-runs/history?userId=${user.id}`, { headers: otherHeaders });
+    assert.deepEqual(await otherHistory.json(), { items: [] });
+    assert.deepEqual(calls, [['latest', user.id], ['events', id, user.id, '123-4'], ['events', id, otherUser.id, '0-0'],
+      ['history', user.id], ['history', otherUser.id]]);
   });
 });
 
 test('日志游标拒绝重复参数和非法范围，服务错误仅返回脱敏响应且旧接口仍可用', async () => {
   const unexpected = async (): Promise<never> => assert.fail('invalid cursor must not reach the service');
-  await withApi({ runs: { getLatest: unexpected, getEvents: unexpected } }, async base => {
+  await withApi({ runs: { getLatest: unexpected, getEvents: unexpected, getHistory: unexpected } }, async base => {
     for (const query of ['after=-', 'after=1-0&after=2-0', 'after=1-01', 'after=18446744073709551616-0', 'after=0-0%0A']) {
       assert.equal((await fetch(`${base}/api/task-runs/${id}/events?${query}`, { headers })).status, 400);
     }
     assert.equal((await fetch(`${base}/api/task-runs/not-a-uuid/events`, { headers })).status, 400);
   });
-  await withApi({ runs: { getLatest: async () => { throw new Error('secret redis URL'); }, getEvents: unexpected } }, async base => {
+  await withApi({ runs: { getLatest: async () => { throw new Error('secret redis URL'); }, getEvents: unexpected, getHistory: unexpected } }, async base => {
     const response = await fetch(`${base}/api/task-runs/latest`, { headers });
     assert.equal(response.status, 500);
     assert.doesNotMatch(await response.text(), /secret|redis URL/);

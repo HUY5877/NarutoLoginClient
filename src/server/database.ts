@@ -82,7 +82,7 @@ export interface LoginEventStore {
   getActive(userId: string, now: Date): Promise<LoginEvent | null>;
   getEvent(id: string, userId: string): Promise<LoginEvent | null>;
   getLatestForUser(userId: string): Promise<LoginEvent | null>;
-  getRecentForUser?(userId: string, since: Date): Promise<LoginEvent[]>;
+  getRecentForUser?(userId: string, since: Date | null, limit?: number): Promise<LoginEvent[]>;
   markDispatched(id: string, userId: string, now: Date): Promise<void>;
   updateStatus(id: string, userId: string, status: Status, now: Date, expiresAt?: string): Promise<void>;
 }
@@ -556,11 +556,12 @@ export class PgAuthStore implements AuthStore, LoginEventStore, AdminStore {
     return result.rows[0] ? loginEvent(result.rows[0]) : null;
   }
 
-  async getRecentForUser(userId: string, since: Date): Promise<LoginEvent[]> {
+  async getRecentForUser(userId: string, since: Date | null, limit = 101): Promise<LoginEvent[]> {
     await this.initialize();
     const result = await this.pool.query<LoginEventRow>(
-      `SELECT ${eventColumns} FROM naruto_login.login_events WHERE user_id = $1 AND created_at >= $2
-       ORDER BY created_at DESC, id DESC LIMIT 101`, [userId, since],
+      `SELECT ${eventColumns} FROM naruto_login.login_events
+       WHERE user_id = $1 AND created_at >= COALESCE($2::timestamptz, '-infinity'::timestamptz)
+       ORDER BY created_at DESC, id DESC LIMIT $3`, [userId, since, limit],
     );
     return result.rows.map(loginEvent);
   }

@@ -73,13 +73,13 @@ async function assertPortraitOnlyHero(page) {
   assert.equal(await page.locator('#welcome-title, #mobile-welcome-title, .village-hero-copy').count(), 0,
     'The old hero headline, platform label and explanation have been removed');
   assert.doesNotMatch(await page.locator('body').innerText(), /上号，\s*清日常。|上场，\s*拿下周胜。/);
-  const portrait = page.locator('.village-portrait:visible, .mobile-character:visible');
+  const portrait = page.locator('.konan-img:visible');
   assert.equal(await portrait.count(), 1, 'The current viewport must keep one visible character portrait');
   assert.equal(await portrait.isVisible(), true);
   const bounds = await portrait.boundingBox();
   assert.ok(bounds && bounds.width >= 64 && bounds.height >= 96, 'The retained portrait must have a usable visible size');
-  await portrait.locator('.konan-portrait-base').evaluate(image => image.decode());
-  assert.equal(await portrait.locator('.konan-portrait-base').evaluate(image => image.naturalWidth > 0), true);
+  await portrait.evaluate(image => image.decode());
+  assert.equal(await portrait.evaluate(image => image.naturalWidth > 0), true);
 }
 async function assertTaskPanelLinks(page) {
   const tabs = page.getByRole('tablist', { name: '主任务', exact: true }).getByRole('tab');
@@ -119,7 +119,7 @@ test('main task selection preserves task options and session ownership', { skip:
         submit: request => session('queued', request.postDataJSON().userOptions),
         detail: () => session('qr_ready', weeklyOptions),
         refresh: () => ({ ...session('qr_ready', weeklyOptions), qrRevision: revisionId }),
-        latest: () => ({ task: null, run: null }),
+        latest: () => ({ task: null, run: null }), history: () => ({ items: [] }),
         events: (taskId, url) => ({ task: { ...session('qr_ready', weeklyOptions), id: taskId },
           run: { taskId, status: 'waiting_scan', updatedAt: new Date().toISOString(), startedAt: null, finishedAt: null },
           logs: [], nextCursor: url.searchParams.get('after') || '0-0', hasMore: false, truncated: false }) };
@@ -148,6 +148,7 @@ test('main task selection preserves task options and session ownership', { skip:
           body = await state.latest();
           if (!('run' in body)) body.run = body.task ? (await state.events(body.task.id, new URL(`${origin}/events?after=0-0`))).run : null;
         }
+        else if (url.pathname === '/api/task-runs/history') body = await state.history();
         else if (/^\/api\/task-runs\/[^/]+\/events$/.test(url.pathname)) body = await state.events(url.pathname.split('/')[3], url);
         else {
           state.errors.push(`Unexpected mocked API: ${request.method()} ${url.pathname}`);
@@ -227,67 +228,60 @@ test('main task selection preserves task options and session ownership', { skip:
       assert.doesNotMatch(await portrait.textContent(), /纸蝶振翅，风正吹向光明的火影岩|以纸为翼，守护这份不凋的和平之花|微风已至，愿你的木叶之行如愿以偿/);
     }
 
-    await t.test('the fingertip butterfly releases one silent flock per cooldown by click or keyboard', async () => {
+    await t.test('the portrait stays still while fingertip butterflies and background bursts work separately', async () => {
       const f = await fixture({ reducedMotion: 'no-preference' }, false);
       try {
         await f.page.clock.install();
         await f.open();
         const portrait = f.page.getByRole('region', { name: '小南立绘', exact: true });
+        const burst = f.page.locator('.burst-layer');
+        const character = portrait.locator('.konan-img');
+        const before = await character.boundingBox();
+        await character.click();
+        assert.equal(await portrait.locator('.konan-dodge').count(), 0);
+        assert.equal(await burst.count(), 0);
         const butterfly = portrait.getByRole('button', { name: /纸蝶/ });
-        assert.equal(await butterfly.evaluate(element => element.tagName), 'BUTTON');
+        await butterfly.press('Enter');
         const flight = portrait.locator('svg.konan-flock');
-        await f.page.clock.pauseAt(new Date(Date.now() + 60_000));
-        await butterfly.click();
-        await flight.waitFor();
-        await portrait.locator('.konan-burst').waitFor({ state: 'attached' });
+        await flight.waitFor({ state: 'attached' });
         assert.equal(await flight.locator('.konan-flight').count(), 7);
+        assert.deepEqual(await character.boundingBox(), before);
+        assert.equal(await burst.count(), 0);
         await assertNoButterflyMessage(portrait);
-        await f.page.clock.fastForward(900);
-        await f.page.keyboard.press('Enter');
-        assert.equal(await flight.count(), 1);
-        assert.equal(await flight.locator('.konan-flight').count(), 7);
-        await f.page.clock.fastForward(550);
-        await flight.waitFor({ state: 'detached' });
-        const afterglow = portrait.locator('.konan-afterglow');
-        assert.equal(await afterglow.count(), 1, 'the butterfly afterglow remains after the flock leaves');
-        await butterfly.press('Enter');
-        assert.equal(await flight.count(), 0, 'the 1.5s cooldown outlasts the flight');
-        await f.page.clock.fastForward(100);
-        await butterfly.press('Enter');
-        await flight.waitFor();
-        await assertNoButterflyMessage(portrait);
-        await f.page.clock.fastForward(1700);
-        await flight.waitFor({ state: 'detached' });
-        assert.equal(await afterglow.count(), 1, 'releasing the flock again keeps one afterglow');
-        await butterfly.press('Space');
-        await flight.waitFor();
-        await assertNoButterflyMessage(portrait);
+        await f.page.mouse.click(580, 440);
+        await burst.waitFor({ state: 'attached' });
+        assert.equal(await burst.locator('.burst-shuriken').count(), 12);
         assert.deepEqual(loginCalls(f.state), []);
       } finally { await f.close(); }
     });
 
-    await t.test('touching the butterfly with reduced motion keeps the QR and registration notice in place', async () => {
+    await t.test('touching the portrait with reduced motion keeps the QR and static registration notice', async () => {
       const f = await fixture({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' });
       try {
         await f.open();
         await generate(f.page).click();
-        const qr = f.page.locator('.login-card img[src^="blob:"]');
+        const qrDialog = f.page.locator('.qr-auth-dialog');
+        const qr = qrDialog.locator('img[src^="blob:"]');
         await qr.waitFor();
         const imageUrl = await qr.getAttribute('src');
+        await f.page.keyboard.press('Escape');
+        await qrDialog.waitFor({ state: 'hidden' });
         const portrait = f.page.getByRole('region', { name: '小南立绘', exact: true });
         await portrait.getByRole('button', { name: /纸蝶/ }).tap();
         await portrait.locator('.konan-trick[data-effect="glow"]').waitFor({ state: 'attached' });
         await assertNoButterflyMessage(portrait);
-        assert.equal(await portrait.locator('svg.konan-flock, .konan-burst, .konan-afterglow').count(), 0);
+        assert.equal(await f.page.locator('.konan-flock, .burst-layer, .konan-dodge, .chakra-canvas').count(), 0);
         assert.equal(await portrait.getByRole('note', { name: '注册须知', exact: true }).isVisible(), true);
         assert.equal(await f.page.getByRole('dialog').count(), 0);
+        await f.page.getByRole('button', { name: '查看授权二维码', exact: true }).tap();
+        await qr.waitFor();
         assert.equal(await qr.getAttribute('src'), imageUrl);
         assert.equal(await f.page.getByRole('button', { name: '刷新二维码', exact: true }).isEnabled(), true);
         assert.equal(posts(f.state).length, 1);
       } finally { await f.close(); }
     });
 
-    await t.test('progress and FAQ can be opened by keyboard at desktop, tablet and mobile widths', async () => {
+    await t.test('live panel contains only the log box and tabs work at desktop, tablet and mobile widths', async () => {
       for (const width of [1280, 768, 390]) {
         const f = await fixture({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
         try {
@@ -297,17 +291,28 @@ test('main task selection preserves task options and session ownership', { skip:
           await trigger.focus();
           await f.page.keyboard.press('Enter');
           const drawer = taskDrawer(f.page);
-          await drawer.getByLabel('任务执行进度', { exact: true }).waitFor();
-          const question = drawer.getByRole('button', { name: '我应该用哪个手机 App 扫码？', exact: true });
-          await question.press('Enter');
-          await drawer.getByText('QQ 区用手机 QQ，微信区用微信。扫码后在手机上确认登录。', { exact: true }).waitFor();
+          const terminal = drawer.getByRole('tab', { name: '实时终端日志', exact: true });
+          const history = drawer.getByRole('tab', { name: '历史任务清单', exact: true });
+          assert.equal(await isSelected(terminal), true);
+          assert.equal(f.state.calls.some(call => call.path === '/api/task-runs/history'), false);
+          const livePanel = drawer.getByRole('tabpanel', { name: '实时终端日志', exact: true });
+          const log = livePanel.getByRole('log', { name: '任务执行日志', exact: true });
+          await log.getByText('当前没有实时日志。', { exact: true }).waitFor({ timeout: 2_000 });
+          assert.deepEqual(await livePanel.evaluate(panel => [...panel.children].map(child => child.getAttribute('role'))), ['log']);
           await assertNoHorizontalOverflow(f.page);
+          await terminal.press('ArrowRight');
+          await history.and(f.page.locator(':focus')).waitFor();
+          await history.press('Enter');
+          assert.equal(await isSelected(history), true);
+          await drawer.getByRole('tabpanel', { name: '历史任务清单', exact: true }).waitFor();
+          assert.equal(await log.isVisible(), false);
           await closeDrawer(f.page);
           await waitFor(() => trigger.evaluate(button => button === document.activeElement), 'Closing the drawer returns focus to its trigger');
           if (width === 1280) {
             const headerTrigger = f.page.getByRole('button', { name: '打开任务记录', exact: true });
             await headerTrigger.press('Enter');
             await drawer.waitFor();
+            assert.equal(await isSelected(terminal), true);
             await closeDrawer(f.page);
             await waitFor(() => headerTrigger.evaluate(button => button === document.activeElement), 'Focus should return to the header when opened there');
           }
@@ -334,6 +339,66 @@ test('main task selection preserves task options and session ownership', { skip:
       } finally { await f.close(); }
     });
 
+    for (const includesCurrent of [true, false]) await t.test(`history ${includesCurrent ? 'with a stale current entry' : 'without a current entry'} keeps one live task card`, async () => {
+      const f = await fixture();
+      try {
+        const createdAt = '2026-10-04T08:30:00.000Z';
+        const items = [
+          [sessionId, 'completed', 'android_qq', 20, '已完成', 100],
+          [revisionId, 'running_daily', 'ios_wechat', 5, '进行中', 25],
+          ['33333333-3333-4333-8333-333333333333', 'failed', 'android_wechat', 8, '未完成', 40],
+        ];
+        const records = items.map(([id, status, loginType, actionIndex]) => ({
+          task: { id, createdAt, expiresAt: createdAt, status: 'expired', userOptions: weeklyOptions, loginType },
+          run: { taskId: id, status, updatedAt: createdAt, startedAt: createdAt,
+            finishedAt: status === 'running_daily' ? null : createdAt, actionIndex, actionTotal: 20 },
+        }));
+        const current = records[1];
+        let actionIndex = 5;
+        const live = () => ({ task: current.task, run: { ...current.run, actionIndex } });
+        f.state.latest = live;
+        f.state.events = (_id, url) => ({ ...live(), logs: url.searchParams.get('after') === '0-0' ? [
+          { id: '1-0', time: createdAt, level: 'INFO', message: '正在执行周胜任务' },
+        ] : [], nextCursor: '1-0', hasMore: false, truncated: false });
+        f.state.history = () => ({ items: includesCurrent
+          ? [records[0], { task: current.task, run: { ...current.run, actionIndex: 1 } }, records[2]]
+          : [records[0], records[2]] });
+        const reads = () => f.state.calls.filter(call => call.path === '/api/task-runs/history');
+        await f.open();
+        assert.equal(reads().length, 0);
+        await drawerTrigger(f.page).click();
+        const drawer = taskDrawer(f.page);
+        const log = drawer.getByRole('log', { name: '任务执行日志', exact: true });
+        await log.getByText('正在执行周胜任务', { exact: true }).waitFor();
+        assert.equal(reads().length, 0);
+        const historyTab = drawer.getByRole('tab', { name: '历史任务清单', exact: true });
+        await historyTab.click();
+        for (const [id, , , , label, percent] of items) {
+          const record = drawer.locator(`.task-record-card[data-task-id="${id}"]`);
+          await record.getByText(label, { exact: true }).waitFor();
+          assert.equal(await record.getByRole('progressbar').getAttribute('aria-valuenow'), String(percent));
+          assert.equal(await record.locator('time').getAttribute('datetime'), createdAt);
+          assert.equal(await record.getByText(id, { exact: true }).isVisible(), true);
+        }
+        const running = drawer.locator(`.task-record-card[data-task-id="${revisionId}"]`);
+        assert.equal(await running.getByText('iOS 微信区', { exact: true }).isVisible(), true);
+        assert.equal(await running.getByText('动作 5 / 20', { exact: true }).isVisible(), true);
+        assert.equal(await drawer.locator('.task-record-card').count(), 3);
+        actionIndex = 9;
+        await running.getByText('动作 9 / 20', { exact: true }).waitFor();
+        assert.equal(await running.getByRole('progressbar').getAttribute('aria-valuenow'), '45');
+        await running.press('Enter');
+        await log.getByText('正在执行周胜任务', { exact: true }).waitFor();
+        const terminalTab = drawer.getByRole('tab', { name: '实时终端日志', exact: true });
+        assert.equal(await isSelected(terminalTab), true);
+        await terminalTab.and(f.page.locator(':focus')).waitFor();
+        await historyTab.click();
+        await running.getByText('动作 9 / 20', { exact: true }).waitFor();
+        assert.equal(reads().length, 1);
+        assert.deepEqual(loginCalls(f.state), []);
+      } finally { await f.close(); }
+    });
+
     await t.test('logging in preserves the guest weekly choice and submits it only after the task button', async () => {
       const f = await fixture({}, false);
       try {
@@ -351,6 +416,7 @@ test('main task selection preserves task options and session ownership', { skip:
         assert.deepEqual(loginCalls(f.state), [], 'Account login must not implicitly submit the chosen task');
         await generate(f.page).click();
         await f.page.locator('img[src^="blob:"]').waitFor();
+        await f.page.keyboard.press('Escape');
         assert.equal(posts(f.state).length, 1);
         assert.equal(posts(f.state)[0].body.userOptions.mainTask, 'arena_weekly');
         assert.equal(await isSelected(weekly(f.page)), true);
@@ -366,11 +432,16 @@ test('main task selection preserves task options and session ownership', { skip:
         await selectTask(f.page, 'arena_weekly');
         await generate(f.page).click();
         await waitFor(() => loginCalls(f.state).length === 1, 'Submission should first check the active session');
-        assert.equal(await daily(f.page).isDisabled(), true);
-        assert.equal(await weekly(f.page).isDisabled(), true);
+        const qrDialog = f.page.getByRole('dialog', { name: '扫码授权登录', exact: true });
+        await qrDialog.getByRole('button', { name: '关闭', exact: true }).waitFor();
+        assert.equal(await qrDialog.getByRole('img', { name: /登录二维码/ }).count(), 0);
+        assert.equal(await f.page.locator('[role=tab][data-slot=tabs-trigger]:disabled').count(), 2);
+        assert.equal(await f.page.locator('#run-options').isVisible(), true);
+        assert.equal(await f.page.locator('#run-options button').first().isDisabled(), true);
         gate.resolve();
         await f.page.locator('img[src^="blob:"]').waitFor();
         assert.deepEqual(posts(f.state)[0].body.userOptions, weeklyOptions);
+        await f.page.keyboard.press('Escape');
         assert.equal(await daily(f.page).isDisabled(), true);
         assert.equal(await weekly(f.page).isDisabled(), true);
         f.state.active = () => ({ session: session('qr_ready', weeklyOptions), showGetButton: false });
@@ -378,14 +449,16 @@ test('main task selection preserves task options and session ownership', { skip:
         const beforeReload = posts(f.state).length;
         await f.page.reload({ waitUntil: 'networkidle' });
         assert.equal(posts(f.state).length, beforeReload, 'Reload restores the QR without creating another task');
-        await f.page.locator('img[src^="blob:"]').waitFor();
         assert.equal(await isSelected(weekly(f.page)), true);
         assert.equal(await daily(f.page).isDisabled(), true);
+        await f.page.getByRole('button', { name: '查看授权二维码', exact: true }).click();
+        await f.page.locator('img[src^="blob:"]').waitFor();
         await f.page.getByRole('button', { name: '刷新二维码', exact: true }).click();
         await f.page.locator('img[src^="blob:"]').waitFor();
         assert.equal(posts(f.state).length, 2, 'Recovery reuses the existing session');
         assert.equal(posts(f.state)[1].path, `/api/login-sessions/${sessionId}/refresh`);
         assert.deepEqual(posts(f.state)[1].body, {}, 'Refresh reuses saved server options');
+        await f.page.keyboard.press('Escape');
         assert.equal(await isSelected(weekly(f.page)), true);
         assert.equal(await weekly(f.page).isDisabled(), true);
         await weeklyPanel(f.page).waitFor();
@@ -442,13 +515,14 @@ test('main task selection preserves task options and session ownership', { skip:
         try {
           await rerun.click();
           await waitFor(() => loginCalls(f.state).length === 1, 'A new request first checks for an active session');
+          await f.page.getByRole('dialog', { name: '扫码授权登录', exact: true }).getByRole('button', { name: '关闭', exact: true }).click();
           await rerun.waitFor({ state: 'hidden' });
           assert.equal(await card.getByText('任务已完成', { exact: true }).count(), 0);
           assert.equal(await card.getByRole('button', { name: '本次申请详情', exact: true }).count(), 0);
           assert.equal(await card.getByText(task.id, { exact: true }).count(), 0);
           assert.equal(await card.getByRole('button', { name: '刷新二维码', exact: true }).count(), 0);
           const drawer = await openDrawer(f.page);
-          assert.equal(await drawer.getByText('任务执行记录', { exact: true }).count(), 0);
+          await drawer.getByRole('log').getByText('当前没有实时日志。', { exact: true }).waitFor();
           assert.equal(await drawer.getByText(task.id, { exact: true }).count(), 0);
           await closeDrawer(f.page);
         } finally { gate.resolve(); }
@@ -480,13 +554,12 @@ test('main task selection preserves task options and session ownership', { skip:
           await f.open();
           if (status === 'completed') {
             await waitFor(() => generate(f.page).isEnabled(), 'A previous success should allow the next task');
-            await openDrawer(f.page);
-            assert.equal(await f.page.getByText('任务执行记录', { exact: true }).count(), 0);
-            assert.equal(await f.page.getByLabel('任务整体状态', { exact: true }).innerText(), '待开始');
+            const drawer = await openDrawer(f.page);
+            await drawer.getByRole('log').getByText('当前没有实时日志。', { exact: true }).waitFor();
+            assert.equal(await drawer.getByText(historyMessage, { exact: true }).count(), 0);
             return;
           }
           await openDrawer(f.page);
-          await f.page.getByRole('button', { name: '展开记录', exact: true }).click();
           await f.page.getByRole('log', { name: '任务执行日志', exact: true }).getByText(historyMessage, { exact: true }).waitFor();
           await closeDrawer(f.page);
           assert.equal(await isSelected(daily(f.page)), true);
@@ -499,10 +572,11 @@ test('main task selection preserves task options and session ownership', { skip:
             await weeklyPanel(f.page).waitFor();
             assert.equal(await f.page.locator('.login-shell').getAttribute('data-main-task'), 'arena_weekly');
             await openDrawer(f.page);
-            await f.page.getByRole('button', { name: '展开记录', exact: true }).click();
             assert.equal(await f.page.getByRole('log', { name: '任务执行日志', exact: true })
               .getByText(historyMessage, { exact: true }).isVisible(), true, 'Switching the next task preserves execution history');
-            await taskDrawer(f.page).getByText('申请编号', { exact: false }).getByText(sessionId, { exact: true }).waitFor();
+            const drawer = taskDrawer(f.page);
+            await drawer.getByRole('tab', { name: '历史任务清单', exact: true }).click();
+            await drawer.locator(`[data-task-id="${sessionId}"]`).waitFor();
           }
           assert.deepEqual(loginCalls(f.state), [], 'Restoring history and switching tasks must not create or recover a login session');
         } finally { await f.close(); }

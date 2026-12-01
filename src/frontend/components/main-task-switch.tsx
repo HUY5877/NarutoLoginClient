@@ -1,5 +1,5 @@
 import { ListChecks, LockKeyhole, Swords } from 'lucide-react';
-import { useId, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react';
 import type { MainTask } from '../../shared/user-options';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -16,19 +16,56 @@ export function MainTaskSwitch({ value, disabled, locked = false, onChange, chil
   children?: ReactNode;
 }) {
   const panelId = useId();
+  const workbench = useRef<HTMLDivElement>(null);
+  const tabList = useRef<HTMLDivElement>(null);
 
-  return <Tabs value={value} onValueChange={task => onChange(task as MainTask)}
-    activationMode="manual" className="main-task-tabs">
+  useLayoutEffect(() => {
+    const list = tabList.current;
+    const selected = list?.querySelector<HTMLElement>('[data-state="active"]');
+    if (!list || !selected) return;
+    const updateInk = () => {
+      list.style.setProperty('--ink-left', `${selected.offsetLeft}px`);
+      list.style.setProperty('--ink-width', `${selected.offsetWidth}px`);
+    };
+    updateInk();
+    const resize = new ResizeObserver(updateInk);
+    resize.observe(list);
+    resize.observe(selected);
+    return () => resize.disconnect();
+  }, [value]);
+
+  function move(event: PointerEvent<HTMLDivElement>) {
+    const panel = workbench.current;
+    if (!panel || event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) / bounds.width;
+    const y = (event.clientY - bounds.top) / bounds.height;
+    panel.style.setProperty('--rx', `${(0.5 - y) * 6}deg`);
+    panel.style.setProperty('--ry', `${(x - 0.5) * 7}deg`);
+    panel.style.setProperty('--gx', `${x * 100}%`);
+    panel.style.setProperty('--gy', `${y * 100}%`);
+  }
+
+  function reset() {
+    workbench.current?.style.removeProperty('--rx');
+    workbench.current?.style.removeProperty('--ry');
+  }
+
+  return <div className="workbench-wrap" onPointerMove={move} onPointerLeave={reset}>
+    <Tabs ref={workbench} value={value} onValueChange={task => onChange(task as MainTask)}
+      activationMode="manual" className="main-task-tabs workbench">
     <div className="main-task-navigation">
-      <TabsList variant="line" aria-label="主任务" className="main-task-list">
+      <TabsList ref={tabList} variant="line" aria-label="主任务" className="main-task-list">
         {choices.map(({ value: task, title, Icon }) => <TabsTrigger key={task} value={task}
           disabled={disabled || locked} aria-controls={panelId} className="main-task-trigger">
           <Icon aria-hidden="true" className="size-4" />
           {title}
         </TabsTrigger>)}
+        <span className="workbench-tab-ink" aria-hidden="true" />
       </TabsList>
       {locked && <span className="main-task-locked"><LockKeyhole aria-hidden="true" />任务进行中</span>}
     </div>
-    <TabsContent id={panelId} value={value} className="main-task-content">{children}</TabsContent>
-  </Tabs>;
+    <TabsContent key={value} id={panelId} value={value} className="main-task-content">{children}</TabsContent>
+    </Tabs>
+  </div>;
 }
