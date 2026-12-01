@@ -514,15 +514,18 @@ export default function App() {
                 <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                 {!showFormBehindQr && session?.loginStartedAt ? villageCopy.refreshLimit : villageCopy.timeLimit}
               </p>}
-              <MobileTaskSheet open={mobileDetailsOpen} onOpenChange={setMobileDetailsOpen} triggerRef={detailsButton}>
-                <TaskRecordList key={auth.user?.id ?? 'visitor'} userId={auth.user?.id ?? null}
-                  current={recordTask ? { task: recordTask, run: currentRun?.taskId === recordTask.id ? currentRun : null } : null}
-                  onUnauthorized={auth.handleUnauthorized}>
-                  <TaskProgressCards progress={progress}>
-                    {auth.user && (visibleRun.task || visibleRun.error) && <TaskRunPanel view={visibleRun} retry={taskRun.retry} />}
-                    {progress.taskId && <p className="task-sheet-session">申请编号 <code>{progress.taskId}</code></p>}
-                  </TaskProgressCards>
-                </TaskRecordList>
+              <MobileTaskSheet open={mobileDetailsOpen} onOpenChange={setMobileDetailsOpen} triggerRef={detailsButton}
+                logCount={visibleRun.logs.length} history={showLogs => (
+                  <TaskRecordList key={auth.user?.id ?? 'visitor'} userId={auth.user?.id ?? null}
+                    current={recordTask ? { task: recordTask, run: currentRun?.taskId === recordTask.id ? currentRun : null } : null}
+                    onUnauthorized={auth.handleUnauthorized} onCurrentTask={showLogs} />
+                )}>
+                {auth.user && (visibleRun.task || visibleRun.error)
+                  ? <TaskRunPanel view={visibleRun} retry={taskRun.retry} />
+                  : <p className="task-log-empty">{auth.user ? '当前没有实时日志。' : '登录后可查看实时终端日志。'}</p>}
+                <TaskProgressCards progress={progress}>
+                  {progress.taskId && <p className="task-sheet-session">申请编号 <code>{progress.taskId}</code></p>}
+                </TaskProgressCards>
               </MobileTaskSheet>
             </CardContent>
           </Card>

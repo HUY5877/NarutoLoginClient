@@ -2,12 +2,45 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type R
 import { ChevronRight, History, Scroll, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import './task-sheet.css';
 
-export function MobileTaskSheet({ open, onOpenChange, children, triggerRef }: {
+interface TaskSheetTabsProps {
+  logCount: number;
+  children: ReactNode;
+  history: (showLogs: () => void) => ReactNode;
+}
+
+function TaskSheetTabs({ logCount, children, history }: TaskSheetTabsProps) {
+  const [tab, setTab] = useState('logs');
+  const [visitedHistory, setVisitedHistory] = useState(false);
+  const logsTab = useRef<HTMLButtonElement>(null);
+
+  return (
+    <Tabs className="task-sheet-tabs" value={tab} onValueChange={value => {
+      setTab(value);
+      if (value === 'history') setVisitedHistory(true);
+    }}>
+      <TabsList variant="line" className="task-sheet-tabs-list" aria-label="任务记录分类">
+        <TabsTrigger ref={logsTab} value="logs" aria-label="实时终端日志" aria-description={logCount > 0 ? `${logCount} 条日志` : undefined}>
+          实时终端日志{logCount > 0 && <span>({logCount})</span>}
+        </TabsTrigger>
+        <TabsTrigger value="history">历史任务清单</TabsTrigger>
+      </TabsList>
+      <TabsContent value="logs" className="task-sheet-body">{children}</TabsContent>
+      <TabsContent value="history" className="task-sheet-body" forceMount hidden={tab !== 'history'}>
+        {visitedHistory && history(() => {
+          setTab('logs');
+          logsTab.current?.focus();
+        })}
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+export function MobileTaskSheet({ open, onOpenChange, children, history, logCount, triggerRef }: TaskSheetTabsProps & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  children: ReactNode;
   triggerRef?: Ref<HTMLButtonElement>;
 }) {
   const opener = useRef<HTMLElement | null>(null);
@@ -76,7 +109,7 @@ export function MobileTaskSheet({ open, onOpenChange, children, triggerRef }: {
           <DialogTitle><History aria-hidden="true" />任务进度与记录</DialogTitle>
         </DialogHeader>
         <DialogClose asChild><Button variant="ghost" size="icon" className="task-sheet-close" aria-label="关闭任务进度"><X aria-hidden="true" /></Button></DialogClose>
-        <div className="task-sheet-body">{children}</div>
+        <TaskSheetTabs logCount={logCount} history={history}>{children}</TaskSheetTabs>
       </DialogContent>
     </Dialog>
   );

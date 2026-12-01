@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { isRunTask, type RunTask, type TaskRun } from '@/lib/task-run';
 import { loginTypeLabels } from '../../shared/login-types';
 import { getMainTask } from '../../shared/user-options';
@@ -64,11 +64,11 @@ function RecordFace({ task, run }: RecordItem) {
   </>;
 }
 
-export function TaskRecordList({ userId, current, onUnauthorized, children }: {
+export function TaskRecordList({ userId, current, onUnauthorized, onCurrentTask }: {
   userId: string | null;
   current: RecordItem | null;
   onUnauthorized: () => void;
-  children: ReactNode;
+  onCurrentTask: () => void;
 }) {
   const [items, setItems] = useState<RecordItem[] | null>(null);
   const [error, setError] = useState(false);
@@ -108,13 +108,11 @@ export function TaskRecordList({ userId, current, onUnauthorized, children }: {
   const currentRecord = current && { ...current, run: current.run ?? items?.find(item => item.task.id === current.task.id)?.run ?? null };
   const records = (items ?? []).filter(item => item.task.id !== currentRecord?.task.id);
   return <div className="task-record-list">
-    <details className="task-record-current" data-fallback={!currentRecord || undefined}>
-      <summary className={currentRecord ? 'task-record-card' : 'task-record-fallback'}
-        data-task-id={currentRecord?.task.id} data-current-task-details>
-        {currentRecord ? <RecordFace {...currentRecord} /> : '本次任务详情'}
-      </summary>
-      <div className="task-record-detail">{children}</div>
-    </details>
+    {currentRecord && (
+      <button type="button" className="task-record-card" data-task-id={currentRecord.task.id} onClick={onCurrentTask}>
+        <RecordFace {...currentRecord} />
+      </button>
+    )}
     {records.map(item => <article key={item.task.id} className="task-record-card" data-task-id={item.task.id}><RecordFace {...item} /></article>)}
     {error ? (
       <p className="task-record-empty" role="status">暂时读不到任务记录。 <button type="button" onClick={() => setRefresh(value => value + 1)}>重试</button></p>

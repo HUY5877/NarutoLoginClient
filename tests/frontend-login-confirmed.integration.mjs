@@ -213,11 +213,10 @@ test('QR authorization confirmation and queue expiry', { skip: skip || false, ti
         try {
           await expectLockedOptions(f.page, '消耗全部扫荡卷');
           const drawer = await openDrawer(f.page);
-          const details = drawer.locator('[data-slot="card"]').filter({ has: f.page.getByRole('heading', { name: '任务执行记录', exact: true }) });
+          const details = drawer.getByRole('tabpanel', { name: '实时终端日志', exact: true });
           const summary = f.page.getByLabel('任务整体状态', { exact: true });
           await summary.filter({ hasText: /^日常任务已初步完成$/ }).waitFor();
           f.state.logs.push({ id: '1-0', time: new Date().toISOString(), level: 'INFO', message: '秘境探险首次完成。' });
-          await details.getByRole('button', { name: '展开记录', exact: true }).click();
           const log = details.getByRole('log', { name: '任务执行日志', exact: true });
           await log.getByText('秘境探险首次完成。', { exact: true }).waitFor();
           const error = `后续秘境扫荡已${status === 'failed' ? '失败' : '中断'}，原始异常记录保留。`;
@@ -227,11 +226,10 @@ test('QR authorization confirmation and queue expiry', { skip: skip || false, ti
           await summary.filter({ hasText: /^任务已完成$/ }).waitFor();
           assert.equal(await summary.getAttribute('data-variant'), 'outline');
           assert.equal(await f.page.getByLabel('任务执行进度', { exact: true }).locator('[data-stage="script"]').getAttribute('data-state'), 'completed');
-          const recordBadge = details.locator('[data-slot="badge"]').filter({ hasText: /^任务已完成$/ });
-          await recordBadge.waitFor();
-          assert.equal(await recordBadge.getAttribute('data-variant'), 'secondary');
+          const runStatus = details.getByText('任务已完成', { exact: true }).and(details.locator('[data-variant="secondary"]'));
+          await runStatus.waitFor();
           assert.equal(await details.getByLabel('任务失败原因', { exact: true }).count(), 0);
-          await details.getByText(/^日常任务已完成；后续秘境扫荡已停止/).waitFor();
+          await details.getByRole('status').filter({ hasText: /^日常任务已完成；后续秘境扫荡已停止/ }).waitFor();
           await log.getByText(error, { exact: true }).waitFor();
           assert.equal(await log.getByText('错误', { exact: true }).count(), 1);
           await closeDrawer(f.page);
@@ -240,8 +238,7 @@ test('QR authorization confirmation and queue expiry', { skip: skip || false, ti
           await f.page.reload({ waitUntil: 'domcontentloaded' });
           await openDrawer(f.page);
           await summary.filter({ hasText: /^任务已完成$/ }).waitFor();
-          await details.getByRole('button', { name: '展开记录', exact: true }).click();
-          await details.getByRole('log', { name: '任务执行日志', exact: true }).getByText(error, { exact: true }).waitFor();
+          await log.getByText(error, { exact: true }).waitFor();
           assert.equal(await details.getByLabel('任务失败原因', { exact: true }).count(), 0);
         } finally { await f.close(); }
       }

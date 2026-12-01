@@ -291,20 +291,28 @@ test('main task selection preserves task options and session ownership', { skip:
           await trigger.focus();
           await f.page.keyboard.press('Enter');
           const drawer = taskDrawer(f.page);
-          const summary = drawer.locator('summary[data-current-task-details]');
-          assert.equal(await summary.evaluate(element => element.parentElement.open), false);
-          await summary.press('Enter');
+          const terminal = drawer.getByRole('tab', { name: '实时终端日志', exact: true });
+          const history = drawer.getByRole('tab', { name: '历史任务清单', exact: true });
+          assert.equal(await isSelected(terminal), true);
+          assert.equal(f.state.calls.some(call => call.path === '/api/task-runs/history'), false);
           await drawer.getByLabel('任务执行进度', { exact: true }).waitFor();
           const question = drawer.getByRole('button', { name: '我应该用哪个手机 App 扫码？', exact: true });
           await question.press('Enter');
           await drawer.getByText('QQ 区用手机 QQ，微信区用微信。扫码后在手机上确认登录。', { exact: true }).waitFor();
           await assertNoHorizontalOverflow(f.page);
+          await terminal.press('ArrowRight');
+          await history.and(f.page.locator(':focus')).waitFor();
+          await history.press('Enter');
+          assert.equal(await isSelected(history), true);
+          await drawer.getByRole('tabpanel', { name: '历史任务清单', exact: true }).waitFor();
+          assert.equal(await drawer.getByLabel('任务执行进度', { exact: true }).isVisible(), false);
           await closeDrawer(f.page);
           await waitFor(() => trigger.evaluate(button => button === document.activeElement), 'Closing the drawer returns focus to its trigger');
           if (width === 1280) {
             const headerTrigger = f.page.getByRole('button', { name: '打开任务记录', exact: true });
             await headerTrigger.press('Enter');
             await drawer.waitFor();
+            assert.equal(await isSelected(terminal), true);
             await closeDrawer(f.page);
             await waitFor(() => headerTrigger.evaluate(button => button === document.activeElement), 'Focus should return to the header when opened there');
           }
@@ -331,7 +339,7 @@ test('main task selection preserves task options and session ownership', { skip:
       } finally { await f.close(); }
     });
 
-    await t.test('opening task records reads the signed-in history and renders each task independently', async () => {
+    for (const includesCurrent of [true, false]) await t.test(`history ${includesCurrent ? 'with a stale current entry' : 'without a current entry'} keeps one live task card`, async () => {
       const f = await fixture();
       try {
         const createdAt = '2026-10-04T08:30:00.000Z';
@@ -340,27 +348,52 @@ test('main task selection preserves task options and session ownership', { skip:
           [revisionId, 'running_daily', 'ios_wechat', 5, '进行中', 25],
           ['33333333-3333-4333-8333-333333333333', 'failed', 'android_wechat', 8, '未完成', 40],
         ];
-        f.state.history = () => ({ items: items.map(([id, status, loginType, actionIndex]) => ({
+        const records = items.map(([id, status, loginType, actionIndex]) => ({
           task: { id, createdAt, expiresAt: createdAt, status: 'expired', userOptions: weeklyOptions, loginType },
           run: { taskId: id, status, updatedAt: createdAt, startedAt: createdAt,
             finishedAt: status === 'running_daily' ? null : createdAt, actionIndex, actionTotal: 20 },
-        })) });
+        }));
+        const current = records[1];
+        let actionIndex = 5;
+        const live = () => ({ task: current.task, run: { ...current.run, actionIndex } });
+        f.state.latest = live;
+        f.state.events = (_id, url) => ({ ...live(), logs: url.searchParams.get('after') === '0-0' ? [
+          { id: '1-0', time: createdAt, level: 'INFO', message: '正在执行周胜任务' },
+        ] : [], nextCursor: '1-0', hasMore: false, truncated: false });
+        f.state.history = () => ({ items: includesCurrent
+          ? [records[0], { task: current.task, run: { ...current.run, actionIndex: 1 } }, records[2]]
+          : [records[0], records[2]] });
         const reads = () => f.state.calls.filter(call => call.path === '/api/task-runs/history');
         await f.open();
         assert.equal(reads().length, 0);
         await drawerTrigger(f.page).click();
         const drawer = taskDrawer(f.page);
+        const log = drawer.getByRole('log', { name: '任务执行日志', exact: true });
+        await log.getByText('正在执行周胜任务', { exact: true }).waitFor();
+        assert.equal(reads().length, 0);
+        const historyTab = drawer.getByRole('tab', { name: '历史任务清单', exact: true });
+        await historyTab.click();
         for (const [id, , , , label, percent] of items) {
-          const record = drawer.locator(`[data-task-id="${id}"]`);
+          const record = drawer.locator(`.task-record-card[data-task-id="${id}"]`);
           await record.getByText(label, { exact: true }).waitFor();
           assert.equal(await record.getByRole('progressbar').getAttribute('aria-valuenow'), String(percent));
           assert.equal(await record.locator('time').getAttribute('datetime'), createdAt);
           assert.equal(await record.getByText(id, { exact: true }).isVisible(), true);
         }
-        const running = drawer.locator(`[data-task-id="${revisionId}"]`);
+        const running = drawer.locator(`.task-record-card[data-task-id="${revisionId}"]`);
         assert.equal(await running.getByText('iOS 微信区', { exact: true }).isVisible(), true);
         assert.equal(await running.getByText('动作 5 / 20', { exact: true }).isVisible(), true);
-        assert.equal(await drawer.locator('details[open]').count(), 0);
+        assert.equal(await drawer.locator('.task-record-card').count(), 3);
+        actionIndex = 9;
+        await running.getByText('动作 9 / 20', { exact: true }).waitFor();
+        assert.equal(await running.getByRole('progressbar').getAttribute('aria-valuenow'), '45');
+        await running.press('Enter');
+        await log.getByText('正在执行周胜任务', { exact: true }).waitFor();
+        const terminalTab = drawer.getByRole('tab', { name: '实时终端日志', exact: true });
+        assert.equal(await isSelected(terminalTab), true);
+        await terminalTab.and(f.page.locator(':focus')).waitFor();
+        await historyTab.click();
+        await running.getByText('动作 9 / 20', { exact: true }).waitFor();
         assert.equal(reads().length, 1);
         assert.deepEqual(loginCalls(f.state), []);
       } finally { await f.close(); }
@@ -527,7 +560,6 @@ test('main task selection preserves task options and session ownership', { skip:
             return;
           }
           await openDrawer(f.page);
-          await f.page.getByRole('button', { name: '展开记录', exact: true }).click();
           await f.page.getByRole('log', { name: '任务执行日志', exact: true }).getByText(historyMessage, { exact: true }).waitFor();
           await closeDrawer(f.page);
           assert.equal(await isSelected(daily(f.page)), true);
@@ -540,7 +572,6 @@ test('main task selection preserves task options and session ownership', { skip:
             await weeklyPanel(f.page).waitFor();
             assert.equal(await f.page.locator('.login-shell').getAttribute('data-main-task'), 'arena_weekly');
             await openDrawer(f.page);
-            await f.page.getByRole('button', { name: '展开记录', exact: true }).click();
             assert.equal(await f.page.getByRole('log', { name: '任务执行日志', exact: true })
               .getByText(historyMessage, { exact: true }).isVisible(), true, 'Switching the next task preserves execution history');
             await taskDrawer(f.page).getByText('申请编号', { exact: false }).getByText(sessionId, { exact: true }).waitFor();

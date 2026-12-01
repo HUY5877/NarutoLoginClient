@@ -6,9 +6,9 @@ export const taskDrawer = page => page.getByRole('dialog', { name: '任务进度
 export async function openDrawer(page) {
   if (!await taskDrawer(page).isVisible()) await drawerTrigger(page).click();
   const drawer = taskDrawer(page);
-  const summary = drawer.locator('summary[data-current-task-details]');
-  await summary.waitFor();
-  if (!await summary.evaluate(element => element.parentElement.open)) await summary.click();
+  const terminal = drawer.getByRole('tab', { name: '实时终端日志', exact: true });
+  await terminal.waitFor();
+  if (await terminal.getAttribute('aria-selected') !== 'true') await terminal.click();
   return drawer;
 }
 

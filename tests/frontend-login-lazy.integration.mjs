@@ -64,7 +64,7 @@ const secretRealmMode = (page, mode = 'once') => ({
   isChecked: async () => (await secretRealmTrigger(page).getByText(secretRealmTitles[mode], { exact: true }).count()) > 0,
   isEnabled: () => secretRealmTrigger(page).isEnabled(),
 });
-const expandRecords = page => page.getByRole('button', { name: '展开记录', exact: true });
+const executionLog = page => taskDrawer(page).getByRole('log', { name: '任务执行日志', exact: true });
 async function waitFor(predicate, message, timeout = 8_000) {
   const deadline = Date.now() + timeout;
   while (!predicate()) {
@@ -627,8 +627,7 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         qrStatus = 'preparing_qr';
         runStatus = 'preparing_qr';
         milestone('游戏已打开，正在获取二维码。');
-        await expandRecords(f.page).click();
-        await f.page.getByRole('log', { name: '任务执行日志' }).getByText(logs.at(-1).message, { exact: true }).waitFor();
+        await executionLog(f.page).getByText(logs.at(-1).message, { exact: true }).waitFor();
         await expectStages(f.page, ['completed', 'active', 'pending']);
         await closeDrawer(f.page);
         qrStatus = 'qr_ready';
@@ -693,9 +692,8 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         assert.equal(await secretRealmMode(f.page).isChecked(), false);
         await openDrawer(f.page);
         await progressCard.getByText('任务已完成', { exact: true }).waitFor();
-        assert.equal(await expandRecords(f.page).getAttribute('aria-expanded'), 'false', 'Reload restores records in the collapsed state');
-        await expandRecords(f.page).click();
-        const logArea = f.page.getByRole('log', { name: '任务执行日志' });
+        const logArea = executionLog(f.page);
+        await logArea.waitFor();
         for (const entry of logs) assert.equal(await logArea.getByText(entry.message, { exact: true }).isVisible(), true);
         assert.equal(callsToLogin(f.state.calls).length, loginCalls);
       } finally { await f.close(); }
@@ -717,8 +715,8 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
           return { task: failedTask, run, logs, nextCursor: logs.at(-1)?.id || after,
             hasMore: logs[0]?.id === '1-0', truncated: false };
         };
-        await f.open(); await openDrawer(f.page); await expandRecords(f.page).click();
-        const area = f.page.getByRole('log', { name: '任务执行日志' });
+        await f.open(); await openDrawer(f.page);
+        const area = executionLog(f.page);
         await area.waitFor();
         const reads = () => f.state.calls.filter(call => call.path.endsWith('/events'));
         assert.equal(reads().length, 1);
@@ -760,15 +758,22 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await f.open();
         await expectStages(f.page, ['completed', 'completed', 'failed']);
         await f.page.getByRole('alert', { name: '任务失败原因' }).waitFor();
-        assert.equal(await expandRecords(f.page).getAttribute('aria-expanded'), 'false');
-        assert.equal(await f.page.getByRole('log', { name: '任务执行日志' }).count(), 0, 'Detailed logs stay out of the initial view');
-        await expandRecords(f.page).click();
-        await f.page.getByRole('log', { name: '任务执行日志' }).getByText('错误', { exact: true }).waitFor();
-        await f.page.getByRole('button', { name: '收起记录', exact: true }).click();
-        assert.equal(await f.page.getByRole('log', { name: '任务执行日志' }).count(), 0);
-        assert.equal(await f.page.getByRole('alert', { name: '任务失败原因' }).isVisible(), true, 'Collapsing logs preserves the failure summary');
-        await expandRecords(f.page).click();
-        await f.page.getByRole('log', { name: '任务执行日志' }).getByText('日常脚本执行失败，请检查执行环境后重试。', { exact: true }).waitFor();
+        const log = executionLog(f.page);
+        await log.getByText('日常脚本执行失败，请检查执行环境后重试。', { exact: true }).waitFor();
+        const historyReads = () => f.state.calls.filter(call => call.path === '/api/task-runs/history');
+        assert.equal(historyReads().length, 0);
+        const drawer = taskDrawer(f.page);
+        const historyTab = drawer.getByRole('tab', { name: '历史任务清单', exact: true });
+        const liveTab = drawer.getByRole('tab', { name: '实时终端日志', exact: true });
+        await historyTab.click();
+        await log.waitFor({ state: 'hidden' });
+        await waitFor(() => historyReads().length === 1, 'History loads when first opened');
+        await liveTab.click();
+        await log.getByText('日常脚本执行失败，请检查执行环境后重试。', { exact: true }).waitFor();
+        assert.equal(await drawer.getByRole('alert', { name: '任务失败原因' }).isVisible(), true);
+        await historyTab.click();
+        await liveTab.click();
+        assert.equal(historyReads().length, 1, 'Switching between tabs reuses the history response');
         assert.deepEqual(callsToLogin(f.state.calls), []);
       } finally { await f.close(); }
     });
@@ -792,8 +797,7 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await qrDialog(f.page).waitFor();
         await closeQrDialog(f.page);
         await expectStages(f.page, ['completed', 'completed', 'active']);
-        await expandRecords(f.page).click();
-        await f.page.getByRole('log', { name: '任务执行日志' }).getByText(message, { exact: true }).waitFor();
+        await executionLog(f.page).getByText(message, { exact: true }).waitFor();
         assert.equal(callsToLogin(f.state.calls).filter(call => call.method === 'POST').length, 0);
       } finally { await f.close(); }
     });
@@ -825,18 +829,17 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await f.open();
         await generate(f.page).click();
         const qrCard = f.page.locator('.login-card');
-        const runCard = f.page.locator('[data-slot="card"]').filter({ has: f.page.getByRole('heading', { name: '任务执行记录', exact: true }) });
+        const drawer = taskDrawer(f.page);
         await qrDialog(f.page).getByText(clockError, { exact: true }).waitFor();
         await closeQrDialog(f.page);
         await qrCard.getByText(clockError, { exact: true }).waitFor();
         await openDrawer(f.page);
-        await runCard.getByRole('alert', { name: '任务失败原因' }).waitFor();
-        await expandRecords(f.page).click();
-        const logArea = f.page.getByRole('log', { name: '任务执行日志' });
+        await drawer.getByRole('alert', { name: '任务失败原因' }).waitFor();
+        const logArea = executionLog(f.page);
         await logArea.getByText(clockError, { exact: true }).waitFor();
         await expectStages(f.page, ['completed', 'failed', 'pending']);
         assert.equal(await logArea.getByText('错误', { exact: true }).count(), 1);
-        assert.ok(await runCard.getByText('执行失败', { exact: true }).count());
+        assert.ok(await drawer.getByText('执行失败', { exact: true }).count());
         assert.equal(callsToLogin(f.state.calls).filter(call => call.method === 'POST').length, 1);
         assert.equal(callsToLogin(f.state.calls).filter(call => call.path.endsWith('/qr')).length, 0);
         const loginCalls = callsToLogin(f.state.calls).length;
@@ -848,9 +851,8 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await f.page.reload({ waitUntil: 'networkidle' });
         await f.page.getByRole('button', { name: '再次运行', exact: true }).waitFor();
         await openDrawer(f.page);
-        await runCard.getByRole('alert', { name: '任务失败原因' }).waitFor();
-        await expandRecords(f.page).click();
-        await f.page.getByRole('log', { name: '任务执行日志' }).getByText(clockError, { exact: true }).waitFor();
+        await drawer.getByRole('alert', { name: '任务失败原因' }).waitFor();
+        await logArea.getByText(clockError, { exact: true }).waitFor();
         assert.equal(callsToLogin(f.state.calls).length, loginCalls, 'Reload must restore run logs without querying QR sessions');
         assert.ok(f.state.calls.filter(call => call.path === '/api/task-runs/latest').length >= 2);
       } finally { await f.close(); }
@@ -869,11 +871,11 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         };
         await f.open();
         const drawer = await openDrawer(f.page);
-        const runCard = drawer.locator('[data-slot="card"]').filter({ has: f.page.getByRole('heading', { name: '任务执行记录', exact: true }) });
-        await runCard.getByRole('alert', { name: '任务失败原因' }).getByText(clockError, { exact: true }).waitFor();
-        assert.equal(await f.page.getByRole('log', { name: '任务执行日志' }).count(), 0);
+        await drawer.getByRole('alert', { name: '任务失败原因' }).getByText(clockError, { exact: true }).waitFor();
+        await executionLog(f.page).waitFor();
+        assert.equal(await executionLog(f.page).getByText(clockError, { exact: true }).count(), 0);
         assert.deepEqual(callsToLogin(f.state.calls), []);
-        assert.ok(await runCard.getByText('执行失败', { exact: true }).count());
+        assert.ok(await drawer.getByText('执行失败', { exact: true }).count());
       } finally { await f.close(); }
     });
   } finally {
