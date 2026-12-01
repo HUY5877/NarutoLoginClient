@@ -222,13 +222,12 @@ test('main task selection preserves task options and session ownership', { skip:
       }
     });
 
-    const butterflyLines = [
-      '纸蝶振翅，风正吹向光明的火影岩',
-      '以纸为翼，守护这份不凋的和平之花',
-      '微风已至，愿你的木叶之行如愿以偿',
-    ];
+    async function assertNoButterflyMessage(portrait) {
+      assert.equal(await portrait.locator('.konan-whisper, .konan-whisper-region').count(), 0);
+      assert.doesNotMatch(await portrait.textContent(), /纸蝶振翅，风正吹向光明的火影岩|以纸为翼，守护这份不凋的和平之花|微风已至，愿你的木叶之行如愿以偿/);
+    }
 
-    await t.test('the fingertip butterfly ignores rapid clicks and cycles three lines with the keyboard', async () => {
+    await t.test('the fingertip butterfly releases one silent flock per cooldown by click or keyboard', async () => {
       const f = await fixture({ reducedMotion: 'no-preference' }, false);
       try {
         await f.page.clock.install();
@@ -237,37 +236,32 @@ test('main task selection preserves task options and session ownership', { skip:
         const butterfly = portrait.getByRole('button', { name: /纸蝶/ });
         assert.equal(await butterfly.evaluate(element => element.tagName), 'BUTTON');
         const flight = portrait.locator('svg.konan-flock');
-        const message = portrait.getByRole('status');
-        const [first, second, third] = butterflyLines.map(line => message.getByText(line, { exact: true }));
         await f.page.clock.pauseAt(new Date(Date.now() + 60_000));
         await butterfly.click();
-        await first.waitFor();
         await flight.waitFor();
+        await portrait.locator('.konan-burst').waitFor({ state: 'attached' });
         assert.equal(await flight.locator('.konan-flight').count(), 7);
+        await assertNoButterflyMessage(portrait);
         await f.page.clock.fastForward(900);
         await f.page.keyboard.press('Enter');
         assert.equal(await flight.count(), 1);
         assert.equal(await flight.locator('.konan-flight').count(), 7);
-        assert.equal(await first.isVisible(), true);
-        assert.equal(await second.isVisible(), false);
         await f.page.clock.fastForward(550);
         await flight.waitFor({ state: 'detached' });
+        const afterglow = portrait.locator('.konan-afterglow');
+        assert.equal(await afterglow.count(), 1, 'the butterfly afterglow remains after the flock leaves');
         await butterfly.press('Enter');
-        assert.equal(await first.isVisible(), true, 'the 1.5s cooldown outlasts the flight');
-        assert.equal(await flight.count(), 0);
+        assert.equal(await flight.count(), 0, 'the 1.5s cooldown outlasts the flight');
         await f.page.clock.fastForward(100);
         await butterfly.press('Enter');
-        await second.waitFor();
+        await flight.waitFor();
+        await assertNoButterflyMessage(portrait);
         await f.page.clock.fastForward(1700);
-        assert.equal(await second.isVisible(), true);
+        await flight.waitFor({ state: 'detached' });
+        assert.equal(await afterglow.count(), 1, 'releasing the flock again keeps one afterglow');
         await butterfly.press('Space');
-        await third.waitFor();
-        await f.page.clock.fastForward(2200);
-        assert.equal(await third.isVisible(), true);
-        await f.page.clock.fastForward(900);
-        await third.waitFor({ state: 'hidden' });
-        await butterfly.click();
-        await first.waitFor();
+        await flight.waitFor();
+        await assertNoButterflyMessage(portrait);
         assert.deepEqual(loginCalls(f.state), []);
       } finally { await f.close(); }
     });
@@ -282,11 +276,9 @@ test('main task selection preserves task options and session ownership', { skip:
         const imageUrl = await qr.getAttribute('src');
         const portrait = f.page.getByRole('region', { name: '小南立绘', exact: true });
         await portrait.getByRole('button', { name: /纸蝶/ }).tap();
-        const line = portrait.getByRole('status').getByText(butterflyLines[0], { exact: true });
-        await line.waitFor();
-        await f.page.waitForFunction(element => Number(getComputedStyle(element).opacity) >= 0.9,
-          await line.elementHandle(), { timeout: 2000 });
-        assert.equal(await portrait.locator('svg.konan-flock').count(), 0);
+        await portrait.locator('.konan-trick[data-effect="glow"]').waitFor({ state: 'attached' });
+        await assertNoButterflyMessage(portrait);
+        assert.equal(await portrait.locator('svg.konan-flock, .konan-burst, .konan-afterglow').count(), 0);
         assert.equal(await portrait.getByRole('note', { name: '注册须知', exact: true }).isVisible(), true);
         assert.equal(await f.page.getByRole('dialog').count(), 0);
         assert.equal(await qr.getAttribute('src'), imageUrl);

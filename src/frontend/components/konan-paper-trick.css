@@ -31,7 +31,77 @@
   background: radial-gradient(ellipse, #fff6df8c, #e1c9f04d 35%, transparent 72%);
   transition: opacity .2s;
 }
-.konan-trick[data-effect] .konan-butterfly-trigger::before { opacity: 1; }
+.konan-trick[data-effect='glow'] .konan-butterfly-trigger::before { opacity: 1; }
+.konan-burst {
+  --burst-size: 92px;
+  --shard-distance: 36px;
+  position: absolute;
+  left: var(--finger-x);
+  top: var(--finger-y);
+  width: 0;
+  height: 0;
+}
+.konan-burst::before, .konan-burst::after {
+  content: '';
+  position: absolute;
+  width: calc(var(--burst-size) * .707);
+  aspect-ratio: 1;
+  border: 1px solid #e8e0ff;
+  box-shadow: inset 0 0 6px #ae92dacc, 0 0 6px #e8e0ff;
+  animation: konan-ring-expand .45s ease-out both;
+}
+.konan-burst::after {
+  width: calc(var(--burst-size) * .52);
+  animation-delay: .04s;
+  animation-duration: .41s;
+}
+.konan-burst i {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 5px;
+  height: 7px;
+  background: #f0e8ff;
+  box-shadow: 0 0 6px #d7bdff;
+  animation: konan-shard-scatter .45s ease-out both;
+}
+@keyframes konan-ring-expand {
+  from { transform: translate(-50%, -50%) rotate(45deg) scale(.175); opacity: .95; }
+  37% { opacity: .9; }
+  to { transform: translate(-50%, -50%) rotate(45deg) scale(1); opacity: 0; }
+}
+@keyframes konan-shard-scatter {
+  from { transform: rotate(var(--shard-angle)) translateX(5px) rotate(45deg); opacity: 1; }
+  to { transform: rotate(var(--shard-angle)) translateX(var(--shard-distance)) rotate(115deg) scale(.45); opacity: 0; }
+}
+.konan-afterglow {
+  --glow-drift: 44px;
+  position: absolute;
+  top: calc(var(--finger-y) - 52px);
+  right: calc(100% - var(--finger-x) + .6rem);
+  width: 160px;
+  height: 80px;
+  transform-origin: right center;
+  background: radial-gradient(ellipse, #dff0ff68 0%, #c1d9fb26 44%, transparent 70%);
+  animation: konan-afterglow-drift 2.2s ease-out both;
+}
+.konan-afterglow i {
+  position: absolute;
+  top: 32%;
+  left: 19%;
+  width: 4px;
+  height: 6px;
+  transform: rotate(38deg);
+  background: #dff0ff;
+  box-shadow: 0 0 5px #dff0ff;
+}
+.konan-afterglow i:nth-child(2) { top: 58%; left: 37%; transform: rotate(79deg) scale(.75); }
+.konan-afterglow i:nth-child(3) { top: 37%; left: 64%; transform: rotate(24deg) scale(.6); }
+.konan-afterglow i:nth-child(4) { top: 51%; left: 82%; transform: rotate(66deg); }
+@keyframes konan-afterglow-drift {
+  from { transform: rotate(17deg); opacity: 0; }
+  22% { opacity: .85; }
+  to { transform: translate(calc(-.8 * var(--glow-drift)), calc(-.6 * var(--glow-drift))) rotate(17deg); opacity: 0; }
+}
 .mobile-character-scene:has(.konan-trick[data-effect='flight']) .konan-portrait .konan-butterfly-wing { animation-duration: .24s; }
 .konan-flock {
   position: absolute;
@@ -46,29 +116,14 @@
 .konan-flight { animation: konan-flight-fade 1.26s linear both; }
 .konan-flight .konan-butterfly-wing { animation: konan-wing-fold .23s ease-in-out infinite; }
 @keyframes konan-flight-fade { 0% { opacity: 0; } 8%, 70% { opacity: 1; } 100% { opacity: 0; } }
-.konan-whisper-region { position: absolute; top: max(36%, 9rem); right: 8%; }
-.konan-whisper {
-  display: block;
-  padding: .4rem .75rem;
-  border: 1px solid #f2e5cd59;
-  border-radius: .75rem .2rem .75rem .75rem;
-  background: #292631e8;
-  color: #fff6e8;
-  font-size: .8125rem;
-  line-height: 1.5;
-  white-space: nowrap;
-  animation: konan-whisper-show 2.8s linear both;
-}
-@keyframes konan-whisper-show { 0%, 100% { opacity: 0; } 7.15%, 92.85% { opacity: 1; } }
 @media (max-width: 639px) {
   .konan-trick { --finger-y: calc(23.63% + var(--portrait-shift, 0px)); }
   .konan-flock { width: clamp(9rem, 54vw, 15rem); }
-  .konan-whisper-region { top: auto; right: 0; bottom: 16%; }
-  .konan-whisper { padding: .25rem .6rem; font-size: .75rem; }
+  .konan-burst { --burst-size: 64px; --shard-distance: 26px; }
+  .konan-burst i:nth-child(even) { display: none; }
+  .konan-afterglow { --glow-drift: 29px; width: 108px; height: 54px; top: calc(var(--finger-y) - 34px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .konan-flock { display: none; }
-  /* Keep the opacity-only feedback readable through the global motion reset. */
-  .konan-whisper { animation-duration: 2.8s !important; }
-  .konan-butterfly-trigger::before { transition-duration: .2s !important; }
+  .konan-effects { display: none; }
+  .konan-butterfly-trigger::before { transition: opacity .16s !important; }
 }

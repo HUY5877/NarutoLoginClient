@@ -1,12 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { PaperButterfly } from '@/components/konan-portrait';
 import './konan-paper-trick.css';
-
-const lines = [
-  '纸蝶振翅，风正吹向光明的火影岩',
-  '以纸为翼，守护这份不凋的和平之花',
-  '微风已至，愿你的木叶之行如愿以偿',
-];
 
 // Each path starts at the fingertip, the origin of the flock's viewBox.
 const flights = [
@@ -18,6 +12,8 @@ const flights = [
   { path: 'M0 0 C16 -32 -12 -65 -49 -72 S-127 -172 -190 -147', size: .14, tilt: 9 },
   { path: 'M0 0 C-2 -21 -45 -7 -96 -30 S-194 -117 -273 -110', size: .17, tilt: -12 },
 ];
+
+const shards = [20, 80, 140, 200, 260, 320];
 
 function ButterflyFlock() {
   return (
@@ -33,16 +29,14 @@ function ButterflyFlock() {
 }
 
 export function KonanPaperTrick() {
-  const [line, setLine] = useState<number | null>(null);
-  const [effect, setEffect] = useState<'flight' | 'glow' | null>(null);
-  const nextLine = useRef(0);
+  const [effect, setEffect] = useState<{ startedAt: number; phase: 'flight' | 'afterglow' | 'glow' } | null>(null);
   const readyAt = useRef(0);
   const flightTimer = useRef<number>(undefined);
-  const lineTimer = useRef<number>(undefined);
+  const glowTimer = useRef<number>(undefined);
 
   useEffect(() => () => {
     window.clearTimeout(flightTimer.current);
-    window.clearTimeout(lineTimer.current);
+    window.clearTimeout(glowTimer.current);
   }, []);
 
   function release() {
@@ -50,21 +44,29 @@ export function KonanPaperTrick() {
     if (now < readyAt.current) return;
     readyAt.current = now + 1500;
     window.clearTimeout(flightTimer.current);
-    window.clearTimeout(lineTimer.current);
-    setLine(nextLine.current);
-    nextLine.current = (nextLine.current + 1) % lines.length;
-    setEffect(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'glow' : 'flight');
-    flightTimer.current = window.setTimeout(() => setEffect(null), 1400);
-    lineTimer.current = window.setTimeout(() => setLine(null), 2800);
+    window.clearTimeout(glowTimer.current);
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setEffect({ startedAt: now, phase: reducedMotion ? 'glow' : 'flight' });
+    if (!reducedMotion) {
+      flightTimer.current = window.setTimeout(() => setEffect({ startedAt: now, phase: 'afterglow' }), 1400);
+    }
+    glowTimer.current = window.setTimeout(() => setEffect(null), reducedMotion ? 600 : 2200);
   }
 
   return (
-    <div className="konan-trick" data-effect={effect ?? undefined}>
+    <div className="konan-trick" data-effect={effect?.phase}>
       <button className="konan-butterfly-trigger" type="button" aria-label="轻触小南指尖的纸蝶" onClick={release} />
-      {effect === 'flight' && <ButterflyFlock />}
-      <div className="konan-whisper-region" role="status" aria-atomic="true">
-        {line !== null && <span key={line} className="konan-whisper">{lines[line]}</span>}
-      </div>
+      {effect && effect.phase !== 'glow' && (
+        <div key={effect.startedAt} className="konan-effects" aria-hidden="true">
+          <div className="konan-afterglow"><i /><i /><i /><i /></div>
+          {effect.phase === 'flight' && <>
+            <div className="konan-burst">
+              {shards.map(angle => <i key={angle} style={{ '--shard-angle': `${angle}deg` } as CSSProperties} />)}
+            </div>
+            <ButterflyFlock />
+          </>}
+        </div>
+      )}
     </div>
   );
 }

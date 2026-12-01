@@ -249,7 +249,7 @@
 @keyframes ninja-sheet-close { to { opacity: .7; transform: translateY(100%); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .mobile-village-hero :not(.konan-whisper),
+  .mobile-village-hero *,
   .mobile-village-hero,
   .login-card,
   .login-card *,

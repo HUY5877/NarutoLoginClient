@@ -33,9 +33,12 @@ export function VillageParticles({ layer = 'village' }: { layer?: 'village' | 'p
   if (mobile && !portrait) return null;
   return (
     <div className={`village-wind village-wind--${layer}`} aria-hidden="true" data-paused={paused || undefined}>
-      {(!portrait || mobile) && <div className="village-wind-distance">
-        {distantPaper.slice(0, mobile ? 3 : 6).map((style, i) => <i key={i} style={style} />)}
-      </div>}
+      {(!portrait || mobile) && <>
+        <div className="village-sunbeams"><span /><span />{!mobile && <span />}</div>
+        <div className="village-wind-distance">
+          {distantPaper.slice(0, mobile ? 3 : 6).map((style, i) => <i key={i} style={style} />)}
+        </div>
+      </>}
       {portrait && <div className="village-wind-petals">
         {portraitPetals.slice(0, mobile ? 8 : 16).map((style, i) => <i key={i} style={style} />)}
       </div>}
