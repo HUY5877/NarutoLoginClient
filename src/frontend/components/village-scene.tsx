@@ -76,7 +76,6 @@ export function VillageBackdrop() {
         const py = e.clientY / window.innerHeight - 0.5;
         shell.style.setProperty("--px", px.toFixed(3));
         shell.style.setProperty("--py", py.toFixed(3));
-        shell.toggleAttribute('data-parallax', true);
       });
     };
     if (parallax) window.addEventListener("pointermove", onMove, { passive: true });
@@ -84,7 +83,6 @@ export function VillageBackdrop() {
       cancelAnimationFrame(raf.current);
       window.removeEventListener("pointermove", onMove);
       document.removeEventListener('visibilitychange', visibility);
-      shell.removeAttribute('data-parallax');
       shell.style.removeProperty('--px');
       shell.style.removeProperty('--py');
     };

@@ -16,9 +16,6 @@
   inset: -5%;
   transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.prototype-backdrop[data-parallax] .backdrop-layer--bg {
-  transform: translate3d(calc(var(--px) * -14px), calc(var(--py) * -10px), 0);
-}
 .prototype-backdrop .backdrop-layer--bg img {
   width: 100%;
   height: 100%;
@@ -32,9 +29,10 @@
   to { transform: scale(1.1) translate(-1.2%, -1.6%); }
 }
 @media (min-width: 800px) {
+  .backdrop-layer--bg { inset: 0; }
   .prototype-backdrop .backdrop-layer--bg img {
-    /* 用原型截图里火影岩的取景，页面打开后保持相同的比例。 */
-    transform: scale(1.106) translate(-1%, -1%);
+    /* 桌面背景与正式站采用相同的取景。 */
+    object-position: center 37%;
     animation: none;
   }
 }
