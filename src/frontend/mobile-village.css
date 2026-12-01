@@ -31,18 +31,6 @@
   .village-backdrop::after {
     background: linear-gradient(180deg, #24212824, #24212838 28%, #24212880 58%, #242128a6);
   }
-  .village-particle:nth-child(n + 6):nth-child(-n + 10),
-  .village-particle:nth-child(n + 20) { display: none; }
-  .village-particle--leaf .village-particle-shape,
-  .village-particle--leaf:nth-child(3n) .village-particle-shape {
-    height: 80%;
-    border-radius: 1px;
-    clip-path: polygon(0 10%, 100% 0, 88% 100%, 12% 85%);
-    background: linear-gradient(135deg, #fff8f2 48%, #c9b9d4 49%, #ece3f0);
-    box-shadow: 0 1px 4px #24212826;
-  }
-  .village-particle--leaf .village-particle-shape::after { background: #ffffff80; }
-  .village-particle--mote .village-particle-shape { background: #f2e7ff; box-shadow: 0 0 8px 2px #dbc7ee59; }
   .village-header {
     height: 4rem;
     border-color: #ddd1dd20;
@@ -261,7 +249,7 @@
 @keyframes ninja-sheet-close { to { opacity: .7; transform: translateY(100%); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .mobile-village-hero *,
+  .mobile-village-hero :not(.konan-whisper),
   .mobile-village-hero,
   .login-card,
   .login-card *,

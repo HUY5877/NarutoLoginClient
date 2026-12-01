@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { KonanPortrait } from '@/components/konan-portrait';
+import { KonanPaperTrick } from '@/components/konan-paper-trick';
+import { VillageParticles } from '@/components/village-particles';
 import { RegistrationBubble } from '@/components/registration-notice';
 
 export function MobileVillageHero() {
@@ -35,8 +37,10 @@ export function MobileVillageHero() {
 
   return (
     <section ref={scene} className="mobile-village-hero" aria-label="小南立绘">
+      <VillageParticles layer="portrait" />
       <div className="mobile-character-scene">
         <KonanPortrait className="mobile-character" decorative />
+        <KonanPaperTrick />
         <RegistrationBubble />
       </div>
     </section>

@@ -1,0 +1,69 @@
+.village-wind,
+.village-wind-distance,
+.village-wind-petals {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.village-wind--village { z-index: 1; }
+.village-wind--portrait { inset-inline-start: -24%; }
+.village-wind-distance { inset: 5% 3% 24% 24%; }
+
+/* A soft-edged gradient moves with its own small layer across the distant rock. */
+.village-wind-distance::before {
+  position: absolute;
+  top: 12%;
+  left: 8%;
+  width: 55%;
+  height: 22%;
+  content: '';
+  background: radial-gradient(ellipse at 60% 54%, #32445630, transparent 68%),
+    radial-gradient(ellipse at 30% 57%, #52677725, transparent 48%);
+  animation: village-cloud-drift 46s ease-in-out -16s infinite alternate;
+}
+.village-wind i {
+  position: absolute;
+  display: block;
+  width: var(--paper-size);
+  aspect-ratio: 1.65;
+  transform: rotate(var(--paper-angle));
+}
+.village-wind-distance i {
+  --drift-x: 3.5rem;
+  --drift-y: -1.25rem;
+  --paper-opacity: .34;
+  border-radius: 60% 20%;
+  background: #f4eedc;
+  filter: blur(.8px);
+}
+.village-wind-petals i {
+  --drift-x: 2.5rem;
+  --drift-y: -4rem;
+  --paper-opacity: .72;
+  clip-path: polygon(0 37%, 43% 4%, 100% 16%, 66% 80%, 36% 100%);
+  background: linear-gradient(140deg, #fff9e9 0 44%, #c7bdba 46% 53%, #ebdfd2 55%);
+}
+.village-wind i { opacity: var(--paper-opacity); animation: village-paper-drift var(--paper-duration) linear var(--paper-delay) infinite; }
+.village-wind[data-paused] i,
+.village-wind[data-paused] .village-wind-distance::before { animation-play-state: paused; }
+
+@keyframes village-paper-drift {
+  0% { opacity: 0; transform: translate(0, 0) rotate(var(--paper-angle)); }
+  15%, 80% { opacity: var(--paper-opacity); }
+  50% { transform: translate(calc(var(--drift-x) * .3), calc(var(--drift-y) * .55)) rotate(calc(var(--paper-angle) + 18deg)) scaleY(.72); }
+  100% { opacity: 0; transform: translate(var(--drift-x), var(--drift-y)) rotate(calc(var(--paper-angle) + 42deg)); }
+}
+@keyframes village-cloud-drift {
+  from { transform: translate(-8%, 1%); }
+  to { transform: translate(12%, -3%); }
+}
+@media (max-width: 639px) {
+  .village-wind--portrait { inset: 0; }
+  .village-wind-distance { inset: 0; }
+  .village-wind-petals { inset-inline-start: 40%; }
+  .village-wind-petals i { --drift-x: 1.25rem; --drift-y: -1.75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .village-wind i, .village-wind-distance::before { animation: none; }
+}

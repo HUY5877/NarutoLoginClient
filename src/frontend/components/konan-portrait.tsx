@@ -2,6 +2,22 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 const portraitSrc = '/images/konan-cel.webp';
 
+export function PaperButterfly() {
+  return <>
+    <g className="konan-butterfly-wing konan-butterfly-wing-left">
+      <path d="M0 0L-54-62-47-7-23 12Z" fill="#faf5ef" stroke="#978aa4" strokeWidth="2" />
+      <path d="M0 0L-54-62-23 12Z" fill="#d9d0df" />
+      <path d="M0 0L-31 22-10 34Z" fill="#eee6f2" stroke="#978aa4" strokeWidth="2" />
+    </g>
+    <g className="konan-butterfly-wing konan-butterfly-wing-right">
+      <path d="M0 0L54-62 47-7 23 12Z" fill="#fffaf4" stroke="#978aa4" strokeWidth="2" />
+      <path d="M0 0L54-62 23 12Z" fill="#e2d9e7" />
+      <path d="M0 0L31 22 10 34Z" fill="#f6eef7" stroke="#978aa4" strokeWidth="2" />
+    </g>
+    <path d="M0-8 3 4 0 18-3 4Z" fill="#88778f" />
+  </>;
+}
+
 export function KonanPortrait({ className, decorative = false }: {
   className: string;
   decorative?: boolean;
@@ -58,17 +74,7 @@ export function KonanPortrait({ className, decorative = false }: {
           </g>
           <g transform="translate(747 363) rotate(-18)">
             <g className="konan-butterfly-float">
-              <g className="konan-butterfly-wing konan-butterfly-wing-left">
-                <path d="M0 0L-54-62-47-7-23 12Z" fill="#faf5ef" stroke="#978aa4" strokeWidth="2" />
-                <path d="M0 0L-54-62-23 12Z" fill="#d9d0df" />
-                <path d="M0 0L-31 22-10 34Z" fill="#eee6f2" stroke="#978aa4" strokeWidth="2" />
-              </g>
-              <g className="konan-butterfly-wing konan-butterfly-wing-right">
-                <path d="M0 0L54-62 47-7 23 12Z" fill="#fffaf4" stroke="#978aa4" strokeWidth="2" />
-                <path d="M0 0L54-62 23 12Z" fill="#e2d9e7" />
-                <path d="M0 0L31 22 10 34Z" fill="#f6eef7" stroke="#978aa4" strokeWidth="2" />
-              </g>
-              <path d="M0-8 3 4 0 18-3 4Z" fill="#88778f" />
+              <PaperButterfly />
             </g>
           </g>
           <g transform="translate(882 220)">

@@ -222,6 +222,79 @@ test('main task selection preserves task options and session ownership', { skip:
       }
     });
 
+    const butterflyLines = [
+      '纸蝶振翅，风正吹向光明的火影岩',
+      '以纸为翼，守护这份不凋的和平之花',
+      '微风已至，愿你的木叶之行如愿以偿',
+    ];
+
+    await t.test('the fingertip butterfly ignores rapid clicks and cycles three lines with the keyboard', async () => {
+      const f = await fixture({ reducedMotion: 'no-preference' }, false);
+      try {
+        await f.page.clock.install();
+        await f.open();
+        const portrait = f.page.getByRole('region', { name: '小南立绘', exact: true });
+        const butterfly = portrait.getByRole('button', { name: /纸蝶/ });
+        assert.equal(await butterfly.evaluate(element => element.tagName), 'BUTTON');
+        const flight = portrait.locator('svg.konan-flock');
+        const message = portrait.getByRole('status');
+        const [first, second, third] = butterflyLines.map(line => message.getByText(line, { exact: true }));
+        await f.page.clock.pauseAt(new Date(Date.now() + 60_000));
+        await butterfly.click();
+        await first.waitFor();
+        await flight.waitFor();
+        assert.equal(await flight.locator('.konan-flight').count(), 7);
+        await f.page.clock.fastForward(900);
+        await f.page.keyboard.press('Enter');
+        assert.equal(await flight.count(), 1);
+        assert.equal(await flight.locator('.konan-flight').count(), 7);
+        assert.equal(await first.isVisible(), true);
+        assert.equal(await second.isVisible(), false);
+        await f.page.clock.fastForward(550);
+        await flight.waitFor({ state: 'detached' });
+        await butterfly.press('Enter');
+        assert.equal(await first.isVisible(), true, 'the 1.5s cooldown outlasts the flight');
+        assert.equal(await flight.count(), 0);
+        await f.page.clock.fastForward(100);
+        await butterfly.press('Enter');
+        await second.waitFor();
+        await f.page.clock.fastForward(1700);
+        assert.equal(await second.isVisible(), true);
+        await butterfly.press('Space');
+        await third.waitFor();
+        await f.page.clock.fastForward(2200);
+        assert.equal(await third.isVisible(), true);
+        await f.page.clock.fastForward(900);
+        await third.waitFor({ state: 'hidden' });
+        await butterfly.click();
+        await first.waitFor();
+        assert.deepEqual(loginCalls(f.state), []);
+      } finally { await f.close(); }
+    });
+
+    await t.test('touching the butterfly with reduced motion keeps the QR and registration notice in place', async () => {
+      const f = await fixture({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' });
+      try {
+        await f.open();
+        await generate(f.page).click();
+        const qr = f.page.locator('.login-card img[src^="blob:"]');
+        await qr.waitFor();
+        const imageUrl = await qr.getAttribute('src');
+        const portrait = f.page.getByRole('region', { name: '小南立绘', exact: true });
+        await portrait.getByRole('button', { name: /纸蝶/ }).tap();
+        const line = portrait.getByRole('status').getByText(butterflyLines[0], { exact: true });
+        await line.waitFor();
+        await f.page.waitForFunction(element => Number(getComputedStyle(element).opacity) >= 0.9,
+          await line.elementHandle(), { timeout: 2000 });
+        assert.equal(await portrait.locator('svg.konan-flock').count(), 0);
+        assert.equal(await portrait.getByRole('note', { name: '注册须知', exact: true }).isVisible(), true);
+        assert.equal(await f.page.getByRole('dialog').count(), 0);
+        assert.equal(await qr.getAttribute('src'), imageUrl);
+        assert.equal(await f.page.getByRole('button', { name: '刷新二维码', exact: true }).isEnabled(), true);
+        assert.equal(posts(f.state).length, 1);
+      } finally { await f.close(); }
+    });
+
     await t.test('progress and FAQ can be opened by keyboard at desktop, tablet and mobile widths', async () => {
       for (const width of [1280, 768, 390]) {
         const f = await fixture({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
