@@ -17,7 +17,7 @@
   transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .prototype-backdrop[data-parallax] .backdrop-layer--bg {
-  transform: translate3d(calc(var(--px) * -14px), calc(var(--py) * -10px), 0) scale(1.02);
+  transform: translate3d(calc(var(--px) * -14px), calc(var(--py) * -10px), 0);
 }
 .prototype-backdrop .backdrop-layer--bg img {
   width: 100%;
@@ -30,6 +30,13 @@
 @keyframes ken-burns {
   from { transform: scale(1.02) translate(0, 0); }
   to { transform: scale(1.1) translate(-1.2%, -1.6%); }
+}
+@media (min-width: 800px) {
+  .prototype-backdrop .backdrop-layer--bg img {
+    /* 用原型截图里火影岩的取景，页面打开后保持相同的比例。 */
+    transform: scale(1.106) translate(-1%, -1%);
+    animation: none;
+  }
 }
 .backdrop-layer--clouds {
   inset: -6%;

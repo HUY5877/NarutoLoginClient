@@ -56,7 +56,7 @@ function petalStyle(p: PetalSpec): CSSProperties {
   } as CSSProperties;
 }
 
-/** 木叶村背景：图片慢速推拉 + 鼠标视差分层 + 漂浮云雾 + 神光 + 两层纸瓣。 */
+/** 木叶村背景：桌面视差、移动端慢速推拉，以及分层的云雾、光束和纸瓣。 */
 export function VillageBackdrop() {
   const shellRef = useRef<HTMLDivElement>(null);
   const parallax = useMediaQuery("(pointer: fine) and (prefers-reduced-motion: no-preference)");
