@@ -105,10 +105,13 @@
 .qr-auth-outcome p { font-size: .78rem; color: var(--qr-muted); }
 .qr-auth-success-bar {
   display: block; width: 100%; height: .5rem; margin-top: .45rem; border-radius: 999px;
-  background: linear-gradient(90deg, #e8c891, #92d898); transform-origin: left;
-  animation: qr-auth-confirmed .7s ease-out both;
+  overflow: hidden; background: #fff4dd22;
 }
-@keyframes qr-auth-confirmed { from { transform: scaleX(.1); } to { transform: scaleX(1); } }
+.qr-auth-success-bar > span {
+  display: block; height: 100%; width: 25%; border-radius: inherit;
+  background: linear-gradient(90deg, #e8c891, #92d898); transition: width .7s ease-out;
+}
+.qr-auth-success-bar[data-confirmed] > span { width: 100%; }
 .qr-auth-dialog[data-stage='pending'] .qr-auth-seal svg { animation: qr-auth-spin 1.5s linear infinite; }
 @keyframes qr-auth-spin { to { transform: rotate(360deg); } }
 .qr-auth-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.15rem; }
