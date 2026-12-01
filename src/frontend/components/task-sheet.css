@@ -86,34 +86,8 @@
 }
 .task-drawer .task-sheet-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .task-drawer .task-sheet-body[hidden] { display: none; }
-.task-drawer .task-sheet-body .village-glass {
-  --primary: inherit;
-  --primary-foreground: inherit;
-  --foreground: inherit;
-  --card-foreground: inherit;
-  --muted: inherit;
-  --muted-foreground: inherit;
-  --border: inherit;
-  --destructive: inherit;
-  margin: 0;
-  padding: 1.125rem 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  backdrop-filter: none;
-  box-shadow: none;
-  color: var(--foreground);
-}
-.task-drawer .task-sheet-body .village-glass + .village-glass,
-.task-drawer .task-sheet-body .faq-card { border-top: 1px solid var(--border); }
-.task-drawer .task-sheet-body .village-glass [data-slot='card-header'],
-.task-drawer .task-sheet-body .village-glass [data-slot='card-content'] { padding-inline: 0.2rem; }
-.task-drawer .preparation-card [aria-current='step'] { border-color: #deca9940; background: #ddc9980c; }
-.task-drawer .preparation-card [data-state='completed'] [data-slot='item-media'] { background: #415347; color: #c6dfc3; }
 .task-drawer .task-sheet-body [role='log'] { background: #171d19; border-color: var(--border); color: var(--foreground); }
 .task-drawer [role='log'] .text-amber-700 { color: #f0cf93; }
-.task-drawer .task-sheet-session { color: var(--muted-foreground); font-size: 0.75rem; overflow-wrap: anywhere; }
-.task-drawer .task-sheet-session code { color: var(--foreground); }
 
   .task-drawer.mobile-task-sheet {
     inset: 0 0 0 auto;
@@ -140,7 +114,6 @@
   .task-drawer [data-slot='dialog-title'] svg { width: 1rem; height: 1rem; color: #e8c891; }
   .task-drawer .task-sheet-close { top: .85rem; }
   .task-drawer .task-sheet-body { padding: .9rem 1.25rem 1.5rem; }
-  .task-drawer .task-sheet-session { margin: 0 0 1rem; }
 
 .task-record-list { display: grid; align-content: start; gap: .7rem; }
 .task-record-card {
@@ -163,7 +136,7 @@ button.task-record-card:hover { border-color: #f6e6c84a; }
 .task-record-status[data-status='failed'] { color: #e7a09b; border-color: #e7a09b47; background: #e7a09b1a; }
 .task-record-bar { display: block; height: .4rem; margin-block: .18rem .1rem; border-radius: 999px; overflow: hidden; background: #fff4dd17; }
 .task-record-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #e8c891, #f7e3b5); transition: width .6s ease-out; }
-.task-record-empty, .task-log-empty { color: #c3bfb0; font-size: .78rem; }
+.task-record-empty { color: #c3bfb0; font-size: .78rem; }
 .task-record-empty button { color: #edd3a4; text-decoration: underline; text-underline-offset: 2px; }
 @keyframes task-record-enter { from { opacity: 0; transform: translateY(.4rem); } }
 @media (min-width: 640px) {

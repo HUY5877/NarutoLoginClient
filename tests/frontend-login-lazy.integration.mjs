@@ -72,18 +72,6 @@ async function waitFor(predicate, message, timeout = 8_000) {
     await new Promise(resolve => setTimeout(resolve, 20));
   }
 }
-async function expectStages(page, expected) {
-  const progress = (await openDrawer(page)).getByLabel('任务执行进度', { exact: true });
-  await progress.waitFor();
-  const stages = ['submission', 'qr', 'script'];
-  const titles = ['申请任务', '获取二维码', '执行任务'];
-  for (const [index, stage] of stages.entries()) {
-    const item = progress.locator(`[data-stage="${stage}"][data-state="${expected[index]}"]`);
-    await item.waitFor();
-    assert.equal(await item.getByText(new RegExp(`^${index + 1}\\.\\s*${titles[index]}$`)).count(), 1);
-  }
-  assert.equal(await progress.getByRole('listitem').count(), 3);
-}
 
 test('QR sessions load only after an explicit click', { skip: unavailable || false, timeout: 180_000 }, async t => {
   const run = (name, body) => t.test(name, { skip: process.env.FRONTEND_TEST_PATTERN
@@ -590,7 +578,7 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
       } finally { gate.resolve(); await f.close(); }
     });
 
-    await run('fixed stages follow QR preparation and script execution, survive QR expiry and lazy reload, then complete', async () => {
+    await run('live logs follow QR preparation and script execution, survive QR expiry and reload, then complete', async () => {
       const f = await fixture();
       try {
         let created;
@@ -616,19 +604,21 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
             nextCursor: `${logs.length}-0`, hasMore: false, truncated: false };
         };
         await f.open();
-        await expectStages(f.page, ['pending', 'pending', 'pending']);
+        await openDrawer(f.page);
+        const logArea = executionLog(f.page);
+        await logArea.getByText('当前没有实时日志。', { exact: true }).waitFor();
         await closeDrawer(f.page);
         await equipmentStamina(f.page).uncheck();
         await secretRealmMode(f.page).check();
         await generate(f.page).click();
         await qrDialog(f.page).waitFor();
         await closeQrDialog(f.page);
-        await expectStages(f.page, ['completed', 'active', 'pending']);
+        await openDrawer(f.page);
+        await logArea.getByText(logs.at(-1).message, { exact: true }).waitFor();
         qrStatus = 'preparing_qr';
         runStatus = 'preparing_qr';
         milestone('游戏已打开，正在获取二维码。');
         await executionLog(f.page).getByText(logs.at(-1).message, { exact: true }).waitFor();
-        await expectStages(f.page, ['completed', 'active', 'pending']);
         await closeDrawer(f.page);
         qrStatus = 'qr_ready';
         runStatus = 'waiting_scan';
@@ -636,7 +626,8 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await reopenQr(f.page).click();
         await f.page.locator('img[src^="blob:"]').waitFor();
         await closeQrDialog(f.page);
-        await expectStages(f.page, ['completed', 'completed', 'pending']);
+        await openDrawer(f.page);
+        await logArea.getByText(logs.at(-1).message, { exact: true }).waitFor();
         await closeDrawer(f.page);
         await reopenQr(f.page).click();
         await qrDialog(f.page).getByRole('img', { name: /登录二维码/ }).waitFor();
@@ -648,12 +639,12 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await qrDialog(f.page).getByRole('button', { name: '查看任务进度与记录', exact: true }).click();
         await qrDialog(f.page).waitFor({ state: 'hidden' });
         await taskDrawer(f.page).locator(':focus').waitFor();
-        await expectStages(f.page, ['completed', 'completed', 'active']);
+        await logArea.getByText(logs.at(-1).message, { exact: true }).waitFor();
         await closeDrawer(f.page);
         await expectLockedOptions(f.page, '已停止自动刷取装备', secretRealmTitles.once);
         await openDrawer(f.page);
-        const progressCard = f.page.locator('[data-slot="card"]').filter({ has: f.page.getByLabel('任务执行进度', { exact: true }) });
-        await progressCard.getByText('脚本执行中', { exact: true }).waitFor();
+        const workbench = f.page.locator('.login-card');
+        await workbench.getByText('脚本执行中', { exact: true }).waitFor();
         const screenshotPath = path.join(repository, '.data/login-lazy-integration/running-daily.png');
         await mkdir(path.dirname(screenshotPath), { recursive: true });
         await f.page.screenshot({ path: screenshotPath, fullPage: true });
@@ -663,22 +654,21 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await f.page.evaluate(() => { const realNow = Date.now; Date.now = () => realNow() + 120_000; });
         await f.page.waitForTimeout(1_100);
         assert.equal(await generate(f.page).isVisible(), false, 'Confirmed execution keeps QR generation unavailable');
-        await expectStages(f.page, ['completed', 'completed', 'active']);
-        assert.equal(await progressCard.getByText('脚本执行中', { exact: true }).isVisible(), true);
-        assert.equal(await progressCard.getByText('获取失败', { exact: true }).count(), 0);
+        assert.equal(await workbench.getByText('脚本执行中', { exact: true }).isVisible(), true);
+        assert.equal(await workbench.getByText('获取失败', { exact: true }).count(), 0);
         assert.equal(callsToLogin(f.state.calls).length, loginCalls);
         qrStatus = 'expired';
         created.expiresAt = new Date(Date.now() - 1_000).toISOString();
         await f.page.reload({ waitUntil: 'networkidle' });
-        await expectStages(f.page, ['completed', 'completed', 'active']);
+        await openDrawer(f.page);
+        await logArea.getByText(logs.at(-1).message, { exact: true }).waitFor();
         await closeDrawer(f.page);
         await expectLockedOptions(f.page, '已停止自动刷取装备', secretRealmTitles.once);
         assert.equal(await f.page.locator('img[src^="blob:"]').count(), 0);
         assert.equal(callsToLogin(f.state.calls).length, loginCalls, 'Restoring script progress must not load the QR');
         runStatus = 'completed';
         milestone('日常脚本执行完成。');
-        await expectStages(f.page, ['completed', 'completed', 'completed']);
-        await closeDrawer(f.page);
+        await workbench.getByText('任务已完成', { exact: true }).waitFor();
         await f.page.getByRole('button', { name: '修改配置', exact: true }).click();
         assert.equal(await equipmentStamina(f.page).isEnabled(), true, 'Completed tasks allow configuring the next request');
         await equipmentStamina(f.page).uncheck();
@@ -691,9 +681,7 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await secretRealmMode(f.page, 'all').check();
         assert.equal(await secretRealmMode(f.page).isChecked(), false);
         await openDrawer(f.page);
-        await progressCard.getByText('任务已完成', { exact: true }).waitFor();
-        const logArea = executionLog(f.page);
-        await logArea.waitFor();
+        await logArea.getByText(logs.at(-1).message, { exact: true }).waitFor();
         for (const entry of logs) assert.equal(await logArea.getByText(entry.message, { exact: true }).isVisible(), true);
         assert.equal(callsToLogin(f.state.calls).length, loginCalls);
       } finally { await f.close(); }
@@ -743,7 +731,7 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
       } finally { await f.close(); }
     });
 
-    await run('restoring a failed script leaves submission and QR completed and marks only execution failed', async () => {
+    await run('restoring a failed script shows the result on the workbench and keeps the failure log when switching tabs', async () => {
       const f = await fixture();
       try {
         const failedTask = { ...session('expired', Date.now() - 60_000), id: latestId };
@@ -756,8 +744,8 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
             nextCursor: '1-0', hasMore: false, truncated: false };
         };
         await f.open();
-        await expectStages(f.page, ['completed', 'completed', 'failed']);
-        await f.page.getByRole('alert', { name: '任务失败原因' }).waitFor();
+        await f.page.locator('.task-result').getByText('脚本执行失败', { exact: true }).waitFor();
+        await openDrawer(f.page);
         const log = executionLog(f.page);
         await log.getByText('日常脚本执行失败，请检查执行环境后重试。', { exact: true }).waitFor();
         const historyReads = () => f.state.calls.filter(call => call.path === '/api/task-runs/history');
@@ -770,7 +758,6 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await waitFor(() => historyReads().length === 1, 'History loads when first opened');
         await liveTab.click();
         await log.getByText('日常脚本执行失败，请检查执行环境后重试。', { exact: true }).waitFor();
-        assert.equal(await drawer.getByRole('alert', { name: '任务失败原因' }).isVisible(), true);
         await historyTab.click();
         await liveTab.click();
         assert.equal(historyReads().length, 1, 'Switching between tabs reuses the history response');
@@ -796,7 +783,7 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await generate(f.page).click();
         await qrDialog(f.page).waitFor();
         await closeQrDialog(f.page);
-        await expectStages(f.page, ['completed', 'completed', 'active']);
+        await openDrawer(f.page);
         await executionLog(f.page).getByText(message, { exact: true }).waitFor();
         assert.equal(callsToLogin(f.state.calls).filter(call => call.method === 'POST').length, 0);
       } finally { await f.close(); }
@@ -829,17 +816,13 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await f.open();
         await generate(f.page).click();
         const qrCard = f.page.locator('.login-card');
-        const drawer = taskDrawer(f.page);
         await qrDialog(f.page).getByText(clockError, { exact: true }).waitFor();
         await closeQrDialog(f.page);
         await qrCard.getByText(clockError, { exact: true }).waitFor();
         await openDrawer(f.page);
-        await drawer.getByRole('alert', { name: '任务失败原因' }).waitFor();
         const logArea = executionLog(f.page);
         await logArea.getByText(clockError, { exact: true }).waitFor();
-        await expectStages(f.page, ['completed', 'failed', 'pending']);
         assert.equal(await logArea.getByText('错误', { exact: true }).count(), 1);
-        assert.ok(await drawer.getByText('执行失败', { exact: true }).count());
         assert.equal(callsToLogin(f.state.calls).filter(call => call.method === 'POST').length, 1);
         assert.equal(callsToLogin(f.state.calls).filter(call => call.path.endsWith('/qr')).length, 0);
         const loginCalls = callsToLogin(f.state.calls).length;
@@ -851,7 +834,6 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await f.page.reload({ waitUntil: 'networkidle' });
         await f.page.getByRole('button', { name: '再次运行', exact: true }).waitFor();
         await openDrawer(f.page);
-        await drawer.getByRole('alert', { name: '任务失败原因' }).waitFor();
         await logArea.getByText(clockError, { exact: true }).waitFor();
         assert.equal(callsToLogin(f.state.calls).length, loginCalls, 'Reload must restore run logs without querying QR sessions');
         assert.ok(f.state.calls.filter(call => call.path === '/api/task-runs/latest').length >= 2);
@@ -870,12 +852,11 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
             logs: [], nextCursor: '0-0', hasMore: false, truncated: false };
         };
         await f.open();
-        const drawer = await openDrawer(f.page);
-        await drawer.getByRole('alert', { name: '任务失败原因' }).getByText(clockError, { exact: true }).waitFor();
-        await executionLog(f.page).waitFor();
+        await f.page.locator('.task-result').getByText(clockError, { exact: true }).waitFor();
+        await openDrawer(f.page);
+        await executionLog(f.page).getByText('本次任务未留下详细执行日志。', { exact: true }).waitFor();
         assert.equal(await executionLog(f.page).getByText(clockError, { exact: true }).count(), 0);
         assert.deepEqual(callsToLogin(f.state.calls), []);
-        assert.ok(await drawer.getByText('执行失败', { exact: true }).count());
       } finally { await f.close(); }
     });
   } finally {

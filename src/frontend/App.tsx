@@ -25,7 +25,6 @@ import { AdminMenu } from '@/components/admin-menu';
 import { QuoteTicker, SceneEffects, VillageBackdrop } from '@/components/village-scene';
 import { MobileVillageHero } from '@/components/mobile-village-hero';
 import { MobileTaskSheet } from '@/components/mobile-task-sheet';
-import { TaskProgressCards } from '@/components/task-progress-cards';
 import { TaskRecordList } from '@/components/task-record-list';
 import { SiteEnvironmentBadge } from '@/components/site-environment-badge';
 import { SiteAchievement } from '@/components/site-achievement';
@@ -520,12 +519,7 @@ export default function App() {
                     current={recordTask ? { task: recordTask, run: currentRun?.taskId === recordTask.id ? currentRun : null } : null}
                     onUnauthorized={auth.handleUnauthorized} onCurrentTask={showLogs} />
                 )}>
-                {auth.user && (visibleRun.task || visibleRun.error)
-                  ? <TaskRunPanel view={visibleRun} retry={taskRun.retry} />
-                  : <p className="task-log-empty">{auth.user ? '当前没有实时日志。' : '登录后可查看实时终端日志。'}</p>}
-                <TaskProgressCards progress={progress}>
-                  {progress.taskId && <p className="task-sheet-session">申请编号 <code>{progress.taskId}</code></p>}
-                </TaskProgressCards>
+                <TaskRunPanel view={auth.user ? visibleRun : null} retry={taskRun.retry} />
               </MobileTaskSheet>
             </CardContent>
           </Card>

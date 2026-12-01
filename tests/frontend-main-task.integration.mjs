@@ -281,7 +281,7 @@ test('main task selection preserves task options and session ownership', { skip:
       } finally { await f.close(); }
     });
 
-    await t.test('progress and FAQ can be opened by keyboard at desktop, tablet and mobile widths', async () => {
+    await t.test('live panel contains only the log box and tabs work at desktop, tablet and mobile widths', async () => {
       for (const width of [1280, 768, 390]) {
         const f = await fixture({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
         try {
@@ -295,17 +295,17 @@ test('main task selection preserves task options and session ownership', { skip:
           const history = drawer.getByRole('tab', { name: '历史任务清单', exact: true });
           assert.equal(await isSelected(terminal), true);
           assert.equal(f.state.calls.some(call => call.path === '/api/task-runs/history'), false);
-          await drawer.getByLabel('任务执行进度', { exact: true }).waitFor();
-          const question = drawer.getByRole('button', { name: '我应该用哪个手机 App 扫码？', exact: true });
-          await question.press('Enter');
-          await drawer.getByText('QQ 区用手机 QQ，微信区用微信。扫码后在手机上确认登录。', { exact: true }).waitFor();
+          const livePanel = drawer.getByRole('tabpanel', { name: '实时终端日志', exact: true });
+          const log = livePanel.getByRole('log', { name: '任务执行日志', exact: true });
+          await log.getByText('当前没有实时日志。', { exact: true }).waitFor({ timeout: 2_000 });
+          assert.deepEqual(await livePanel.evaluate(panel => [...panel.children].map(child => child.getAttribute('role'))), ['log']);
           await assertNoHorizontalOverflow(f.page);
           await terminal.press('ArrowRight');
           await history.and(f.page.locator(':focus')).waitFor();
           await history.press('Enter');
           assert.equal(await isSelected(history), true);
           await drawer.getByRole('tabpanel', { name: '历史任务清单', exact: true }).waitFor();
-          assert.equal(await drawer.getByLabel('任务执行进度', { exact: true }).isVisible(), false);
+          assert.equal(await log.isVisible(), false);
           await closeDrawer(f.page);
           await waitFor(() => trigger.evaluate(button => button === document.activeElement), 'Closing the drawer returns focus to its trigger');
           if (width === 1280) {
@@ -522,7 +522,7 @@ test('main task selection preserves task options and session ownership', { skip:
           assert.equal(await card.getByText(task.id, { exact: true }).count(), 0);
           assert.equal(await card.getByRole('button', { name: '刷新二维码', exact: true }).count(), 0);
           const drawer = await openDrawer(f.page);
-          assert.equal(await drawer.getByText('任务执行记录', { exact: true }).count(), 0);
+          await drawer.getByRole('log').getByText('当前没有实时日志。', { exact: true }).waitFor();
           assert.equal(await drawer.getByText(task.id, { exact: true }).count(), 0);
           await closeDrawer(f.page);
         } finally { gate.resolve(); }
@@ -554,9 +554,9 @@ test('main task selection preserves task options and session ownership', { skip:
           await f.open();
           if (status === 'completed') {
             await waitFor(() => generate(f.page).isEnabled(), 'A previous success should allow the next task');
-            await openDrawer(f.page);
-            assert.equal(await f.page.getByText('任务执行记录', { exact: true }).count(), 0);
-            assert.equal(await f.page.getByLabel('任务整体状态', { exact: true }).innerText(), '待开始');
+            const drawer = await openDrawer(f.page);
+            await drawer.getByRole('log').getByText('当前没有实时日志。', { exact: true }).waitFor();
+            assert.equal(await drawer.getByText(historyMessage, { exact: true }).count(), 0);
             return;
           }
           await openDrawer(f.page);
@@ -574,7 +574,9 @@ test('main task selection preserves task options and session ownership', { skip:
             await openDrawer(f.page);
             assert.equal(await f.page.getByRole('log', { name: '任务执行日志', exact: true })
               .getByText(historyMessage, { exact: true }).isVisible(), true, 'Switching the next task preserves execution history');
-            await taskDrawer(f.page).getByText('申请编号', { exact: false }).getByText(sessionId, { exact: true }).waitFor();
+            const drawer = taskDrawer(f.page);
+            await drawer.getByRole('tab', { name: '历史任务清单', exact: true }).click();
+            await drawer.locator(`[data-task-id="${sessionId}"]`).waitFor();
           }
           assert.deepEqual(loginCalls(f.state), [], 'Restoring history and switching tasks must not create or recover a login session');
         } finally { await f.close(); }

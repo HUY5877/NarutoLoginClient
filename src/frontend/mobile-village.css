@@ -170,20 +170,9 @@
   .task-sheet-heading [data-slot='dialog-description'] { color: #c7bcc8; font-size: 0.6875rem; }
   .task-sheet-close { position: absolute; top: 3rem; right: 1rem; width: 2.75rem; height: 2.75rem; border: 1px solid #d5c4da29; border-radius: 50%; background: #24212880; color: #f0e6ef; }
   .task-sheet-body { overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding: 1.25rem 1rem 1.5rem; }
-  .task-sheet-body .village-glass { border: 1px solid #d5c4da29; border-radius: 1rem; background: #d5c4da09; backdrop-filter: none; box-shadow: none; color: #f6f1ed; }
-  .task-sheet-body .preparation-card { --primary: #d7c0e6; --primary-foreground: #242128; --muted: #3b333e; --muted-foreground: #c7bcc8; --border: #d5c4da29; padding-top: 0; background: transparent; border: 0; }
-  .task-sheet-body .preparation-card [data-slot='card-header'],
-  .task-sheet-body .preparation-card [data-slot='card-content'] { padding-inline: 0.25rem; }
-  .task-sheet-body .preparation-card [aria-current='step'] { border-color: #d7c0e640; background: #d7c0e60d; }
-  .task-sheet-body .faq-card { background: #b9a3cc05; }
-  .task-sheet-body [data-slot='card-header'] { grid-template-columns: minmax(0, 1fr); }
-  .task-sheet-body [data-slot='card-action'] { grid-column: 1; grid-row: auto; justify-self: start; }
-  .task-sheet-body [data-slot='card-content'] { padding-inline: 1rem; }
   .task-sheet-body [role='log'] { background: #211b27; border-color: #d5c4da33; }
   .task-sheet-body [role='log'] > div { flex-wrap: wrap; gap: 0.125rem 0.5rem; padding-block: 0.25rem; border-bottom: 1px solid #d5c4da10; }
   .task-sheet-body [role='log'] > div > span:last-child { flex-basis: 100%; }
-  .task-sheet-session { margin-top: 1rem; padding-inline: 0.25rem; color: #b2a2b6; font-size: 0.625rem; line-height: 1.8; overflow-wrap: anywhere; }
-  .task-sheet-session > code { color: #c7bcc8; }
   .login-shell button:focus-visible,
   .mobile-task-sheet button:focus-visible { outline: 2px solid #d7c0e6; outline-offset: 3px; }
   .auth-dialog,
