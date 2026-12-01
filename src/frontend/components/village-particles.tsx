@@ -1,41 +1,47 @@
 import { useEffect, useState, type CSSProperties } from 'react';
+import { useMediaQuery } from '@/hooks/use-media-query';
+import './village-particles.css';
 
-// Fixed seeds keep the scene stable when login status re-renders the page.
-const particles = Array.from({ length: 28 }, (_, index) => {
-  const leaf = index < 10;
-  const duration = leaf ? 23 + index % 7 * 2 : 17 + index % 9 * 2;
-  return {
-    kind: leaf ? 'leaf' : 'mote',
-    style: {
-      left: `${(index * 37 + 8) % 100}%`,
-      '--particle-size': `${leaf ? 10 + index % 4 * 2 : 2 + index % 3}px`,
-      '--particle-duration': `${duration}s`,
-      '--particle-delay': `${-((index * 13 + 5) % duration)}s`,
-      '--particle-drift': `${leaf ? 65 + index % 5 * 24 : -35 + index % 5 * 18}px`,
-      '--particle-sway': `${5 + index % 4}s`,
-      '--particle-turn': `${index * 43 % 180}deg`,
-      '--particle-opacity': leaf ? 0.58 : 0.72,
-    } as CSSProperties,
-  };
-});
+function paperPositions(count: number, distant: boolean): CSSProperties[] {
+  return Array.from({ length: count }, (_, i) => {
+    const duration = (distant ? 23 : 12) + i % 6;
+    return {
+      left: `${5 + i * 37 % 87}%`,
+      top: `${9 + i * 29 % 82}%`,
+      '--paper-size': `${(distant ? 3 : 6) + i % (distant ? 4 : 7)}px`,
+      '--paper-angle': `${i * 47 % 160 - 80}deg`,
+      '--paper-duration': `${duration}s`,
+      '--paper-delay': `-${(i * 7 + 2) % duration}s`,
+    } as CSSProperties;
+  });
+}
 
-export function VillageParticles() {
-  const [paused, setPaused] = useState(false);
+const distantPaper = paperPositions(6, true);
+const portraitPetals = paperPositions(16, false);
 
+export function VillageParticles({ layer = 'village' }: { layer?: 'village' | 'portrait' }) {
+  const mobile = useMediaQuery('(max-width: 639px)');
+  const [paused, setPaused] = useState(document.hidden);
   useEffect(() => {
-    const updateVisibility = () => setPaused(document.hidden);
-    updateVisibility();
-    document.addEventListener('visibilitychange', updateVisibility);
-    return () => document.removeEventListener('visibilitychange', updateVisibility);
+    const update = () => setPaused(document.hidden);
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
   }, []);
 
+  const portrait = layer === 'portrait';
+  // On phones the landscape and the closer petals share the clipped portrait scene.
+  if (mobile && !portrait) return null;
   return (
-    <div className="village-particles" aria-hidden="true" data-paused={paused ? 'true' : undefined}>
-      {particles.map(({ kind, style }, index) => (
-        <span key={index} className={`village-particle village-particle--${kind}`} style={style}>
-          <span className="village-particle-shape" />
-        </span>
-      ))}
+    <div className={`village-wind village-wind--${layer}`} aria-hidden="true" data-paused={paused || undefined}>
+      {(!portrait || mobile) && <>
+        <div className="village-sunbeams"><span /><span />{!mobile && <span />}</div>
+        <div className="village-wind-distance">
+          {distantPaper.slice(0, mobile ? 3 : 6).map((style, i) => <i key={i} style={style} />)}
+        </div>
+      </>}
+      {portrait && <div className="village-wind-petals">
+        {portraitPetals.slice(0, mobile ? 8 : 16).map((style, i) => <i key={i} style={style} />)}
+      </div>}
     </div>
   );
 }

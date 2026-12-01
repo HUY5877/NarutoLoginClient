@@ -252,83 +252,6 @@
   content: '';
 }
 
-.village-particles {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.village-particle {
-  position: absolute;
-  top: 0;
-  width: var(--particle-size);
-  height: var(--particle-size);
-  opacity: 0;
-  animation: village-leaf-fall var(--particle-duration) var(--particle-delay) linear infinite;
-}
-
-.village-particle-shape {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.village-particle--leaf .village-particle-shape {
-  position: relative;
-  height: 80%;
-  border-radius: 1px;
-  clip-path: polygon(0 10%, 100% 0, 88% 100%, 12% 85%);
-  background: linear-gradient(135deg, #fff8f2 48%, #c9b9d4 49%, #ece3f0);
-  box-shadow: 0 1px 4px #24212826;
-  animation: village-leaf-sway var(--particle-sway) var(--particle-delay) ease-in-out infinite alternate;
-}
-
-.village-particle--leaf .village-particle-shape::after {
-  position: absolute;
-  inset: 45% 12% auto;
-  height: 1px;
-  background: #ffffff80;
-  transform: rotate(-25deg);
-  content: '';
-}
-
-.village-particle--leaf:nth-child(3n) .village-particle-shape {
-  background: linear-gradient(135deg, #fff8f2 48%, #c9b9d4 49%, #ece3f0);
-}
-
-.village-particle--mote {
-  animation-name: village-mote-rise;
-}
-
-.village-particle--mote .village-particle-shape {
-  border-radius: 50%;
-  background: #f2e7ff;
-  box-shadow: 0 0 8px 2px #dbc7ee59;
-}
-
-.village-particles[data-paused='true'] .village-particle,
-.village-particles[data-paused='true'] .village-particle-shape {
-  animation-play-state: paused;
-}
-
-@keyframes village-leaf-fall {
-  0% { transform: translate3d(0, -12vh, 0); opacity: 0; }
-  12%, 85% { opacity: var(--particle-opacity); }
-  100% { transform: translate3d(var(--particle-drift), 112vh, 0); opacity: 0; }
-}
-
-@keyframes village-leaf-sway {
-  from { transform: translateX(-12px) rotate(var(--particle-turn)) rotateY(0deg); }
-  to { transform: translateX(18px) rotate(calc(var(--particle-turn) + 95deg)) rotateY(55deg); }
-}
-
-@keyframes village-mote-rise {
-  0% { transform: translate3d(0, 105vh, 0); opacity: 0; }
-  20%, 75% { opacity: var(--particle-opacity); }
-  100% { transform: translate3d(var(--particle-drift), -8vh, 0); opacity: 0; }
-}
 
 .village-header {
   border-color: #ddd1dd26;
@@ -562,7 +485,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .village-particles { display: none; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

@@ -222,6 +222,71 @@ test('main task selection preserves task options and session ownership', { skip:
       }
     });
 
+    async function assertNoButterflyMessage(portrait) {
+      assert.equal(await portrait.locator('.konan-whisper, .konan-whisper-region').count(), 0);
+      assert.doesNotMatch(await portrait.textContent(), /纸蝶振翅，风正吹向光明的火影岩|以纸为翼，守护这份不凋的和平之花|微风已至，愿你的木叶之行如愿以偿/);
+    }
+
+    await t.test('the fingertip butterfly releases one silent flock per cooldown by click or keyboard', async () => {
+      const f = await fixture({ reducedMotion: 'no-preference' }, false);
+      try {
+        await f.page.clock.install();
+        await f.open();
+        const portrait = f.page.getByRole('region', { name: '小南立绘', exact: true });
+        const butterfly = portrait.getByRole('button', { name: /纸蝶/ });
+        assert.equal(await butterfly.evaluate(element => element.tagName), 'BUTTON');
+        const flight = portrait.locator('svg.konan-flock');
+        await f.page.clock.pauseAt(new Date(Date.now() + 60_000));
+        await butterfly.click();
+        await flight.waitFor();
+        await portrait.locator('.konan-burst').waitFor({ state: 'attached' });
+        assert.equal(await flight.locator('.konan-flight').count(), 7);
+        await assertNoButterflyMessage(portrait);
+        await f.page.clock.fastForward(900);
+        await f.page.keyboard.press('Enter');
+        assert.equal(await flight.count(), 1);
+        assert.equal(await flight.locator('.konan-flight').count(), 7);
+        await f.page.clock.fastForward(550);
+        await flight.waitFor({ state: 'detached' });
+        const afterglow = portrait.locator('.konan-afterglow');
+        assert.equal(await afterglow.count(), 1, 'the butterfly afterglow remains after the flock leaves');
+        await butterfly.press('Enter');
+        assert.equal(await flight.count(), 0, 'the 1.5s cooldown outlasts the flight');
+        await f.page.clock.fastForward(100);
+        await butterfly.press('Enter');
+        await flight.waitFor();
+        await assertNoButterflyMessage(portrait);
+        await f.page.clock.fastForward(1700);
+        await flight.waitFor({ state: 'detached' });
+        assert.equal(await afterglow.count(), 1, 'releasing the flock again keeps one afterglow');
+        await butterfly.press('Space');
+        await flight.waitFor();
+        await assertNoButterflyMessage(portrait);
+        assert.deepEqual(loginCalls(f.state), []);
+      } finally { await f.close(); }
+    });
+
+    await t.test('touching the butterfly with reduced motion keeps the QR and registration notice in place', async () => {
+      const f = await fixture({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' });
+      try {
+        await f.open();
+        await generate(f.page).click();
+        const qr = f.page.locator('.login-card img[src^="blob:"]');
+        await qr.waitFor();
+        const imageUrl = await qr.getAttribute('src');
+        const portrait = f.page.getByRole('region', { name: '小南立绘', exact: true });
+        await portrait.getByRole('button', { name: /纸蝶/ }).tap();
+        await portrait.locator('.konan-trick[data-effect="glow"]').waitFor({ state: 'attached' });
+        await assertNoButterflyMessage(portrait);
+        assert.equal(await portrait.locator('svg.konan-flock, .konan-burst, .konan-afterglow').count(), 0);
+        assert.equal(await portrait.getByRole('note', { name: '注册须知', exact: true }).isVisible(), true);
+        assert.equal(await f.page.getByRole('dialog').count(), 0);
+        assert.equal(await qr.getAttribute('src'), imageUrl);
+        assert.equal(await f.page.getByRole('button', { name: '刷新二维码', exact: true }).isEnabled(), true);
+        assert.equal(posts(f.state).length, 1);
+      } finally { await f.close(); }
+    });
+
     await t.test('progress and FAQ can be opened by keyboard at desktop, tablet and mobile widths', async () => {
       for (const width of [1280, 768, 390]) {
         const f = await fixture({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });

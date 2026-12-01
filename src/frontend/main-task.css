@@ -134,7 +134,7 @@
   .village-achievement { position: static; display: flex; justify-content: center; padding-top: .625rem; }
   .village-main .mobile-village-hero, .village-main[data-mobile-qr-ready='true'] .mobile-village-hero {
     position: relative; inset: auto; display: flex; justify-content: flex-end; width: 100%; aspect-ratio: auto;
-    height: clamp(8rem, 21svh, 11rem); min-height: 0; margin: 0; padding-right: 4%; overflow: hidden;
+    height: clamp(10.5rem, 21svh, 11rem); min-height: 0; margin: 0; padding-right: 4%; overflow: hidden;
   }
   .mobile-character-scene { inset: auto; display: block; height: 115%; width: auto; max-width: 48%; aspect-ratio: 2 / 3; margin-top: .3rem; }
   .village-main .mobile-character, .village-main[data-mobile-qr-ready='true'] .mobile-character { width: 100%; mask-image: none; }
