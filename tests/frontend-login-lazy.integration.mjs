@@ -45,6 +45,12 @@ function deferred() {
 }
 const callsToLogin = calls => calls.filter(call => call.path.startsWith('/api/login-sessions'));
 const generate = page => page.getByRole('button', { name: '获取授权二维码', exact: true });
+const qrDialog = page => page.getByRole('dialog', { name: '扫码授权登录', exact: true });
+const reopenQr = page => page.getByRole('button', { name: '查看授权二维码', exact: true });
+async function closeQrDialog(page) {
+  await page.keyboard.press('Escape');
+  await qrDialog(page).waitFor({ state: 'hidden' });
+}
 const equipmentStamina = page => page.locator('input[aria-labelledby="equipment-stamina-label"]');
 const secretRealmTitles = { once: '仅刷一次', all: '消耗全部扫荡卷', skip: '不刷秘境' };
 const secretRealmTrigger = page => page.getByRole('button', { name: '秘境探险', exact: true });
@@ -79,7 +85,7 @@ async function expectStages(page, expected) {
   assert.equal(await progress.getByRole('listitem').count(), 3);
 }
 
-test('QR sessions load only after an explicit click', { skip: unavailable || false, timeout: 120_000 }, async t => {
+test('QR sessions load only after an explicit click', { skip: unavailable || false, timeout: 180_000 }, async t => {
   const run = (name, body) => t.test(name, { skip: process.env.FRONTEND_TEST_PATTERN
     ? !new RegExp(process.env.FRONTEND_TEST_PATTERN).test(name) : false }, body);
   const { createServer } = await import(pathToFileURL(frontendRequire.resolve('vite')).href);
@@ -162,12 +168,13 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
           });
           const readLayout = () => f.page.evaluate(() => {
             const bodyStyle = getComputedStyle(document.body);
+            const card = document.querySelector('.login-card');
             return { scrollLock: document.body.getAttribute('data-scroll-locked'), overflow: bodyStyle.overflow,
               position: bodyStyle.position, marginRight: bodyStyle.marginRight, pointerEvents: bodyStyle.pointerEvents,
               scrollY: window.scrollY, viewportWidth: document.documentElement.clientWidth,
               backdrop: document.querySelector('.village-backdrop').getBoundingClientRect().toJSON(),
-              card: document.querySelector('.login-card').getBoundingClientRect().toJSON(),
-              sceneShift: document.querySelector('.mobile-village-hero').style.getPropertyValue('--scene-shift') };
+              card: [card.offsetLeft, card.offsetTop, card.offsetWidth, card.offsetHeight],
+              portrait: document.querySelector('[aria-label="小南立绘"]').getBoundingClientRect().toJSON() };
           });
           const before = await readLayout();
           assert.ok(before.scrollY > 0, 'exercise an already scrolled page');
@@ -233,19 +240,20 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
           await f.page.locator('img[src^="blob:"]').waitFor();
           assert.equal(callsToLogin(f.state.calls).find(call => call.method === 'POST').body.loginType, loginType);
           assert.deepEqual(callsToLogin(f.state.calls).find(call => call.method === 'POST').body.userOptions, activeTask.userOptions);
-          await expectLockedOptions(f.page, label, secretRealmTitles.once);
           assert.match(await f.page.locator('img[src^="blob:"]').getAttribute('alt'), new RegExp(`手机${app}扫码授权`));
+          await closeQrDialog(f.page);
+          await expectLockedOptions(f.page, label, secretRealmTitles.once);
           f.state.active = () => ({ session: activeTask, showGetButton: false });
           await f.page.reload({ waitUntil: 'networkidle' });
           await generate(f.page).click();
           await f.page.locator('img[src^="blob:"]').waitFor();
-          await expectLockedOptions(f.page, label, secretRealmTitles.once);
-          await f.page.getByRole('button', { name: '刷新二维码', exact: true }).click();
+          await qrDialog(f.page).getByRole('button', { name: '刷新二维码', exact: true }).click();
           await f.page.locator('img[src^="blob:"]').waitFor();
           const posts = callsToLogin(f.state.calls).filter(call => call.method === 'POST');
           assert.equal(posts.length, 2, 'recovery reuses the original session');
           assert.equal(posts[1].path, `/api/login-sessions/${sessionId}/refresh`);
           assert.deepEqual(posts[1].body, {}, 'refresh uses the task channel saved on the server');
+          await closeQrDialog(f.page);
           await expectLockedOptions(f.page, label, secretRealmTitles.once);
         } finally { await f.close(); }
       });
@@ -277,16 +285,34 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
       } finally { await f.close(); }
     });
 
-    await run('click queries active first and restores an existing QR without POST', async () => {
-      const f = await fixture();
+    await run('click restores an existing QR; closing and reopening reuse its image and deadline', async () => {
+      const f = await fixture({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
       try {
-        f.state.active = () => ({ session: session(), showGetButton: false });
+        const activeTask = session();
+        f.state.active = () => ({ session: activeTask, showGetButton: false });
+        f.state.detail = () => activeTask;
+        await f.page.clock.install();
         await f.open();
         await generate(f.page).click();
-        await f.page.locator('img[src^="blob:"]').waitFor();
-        assert.deepEqual(callsToLogin(f.state.calls).map(call => [call.method, call.path]), [
-          ['GET', '/api/login-sessions/active'], ['GET', `/api/login-sessions/${sessionId}/qr`],
-        ]);
+        const dialog = qrDialog(f.page);
+        const image = dialog.getByRole('img', { name: /登录二维码/ });
+        await image.waitFor();
+        const url = await image.getAttribute('src');
+        assert.match(url, /^blob:/);
+        const timer = dialog.getByRole('timer');
+        const initial = await timer.textContent();
+        assert.match(initial, /^00:\d\d$|^01:00$/);
+        await closeQrDialog(f.page);
+        await reopenQr(f.page).and(f.page.locator(':focus')).waitFor();
+        await f.page.clock.fastForward(12_000);
+        await reopenQr(f.page).press('Enter');
+        await image.waitFor();
+        assert.equal(await image.getAttribute('src'), url);
+        assert.ok((await timer.textContent()) < initial, 'closing the dialog does not reset the server deadline');
+        const calls = callsToLogin(f.state.calls);
+        assert.equal(calls[0].path, '/api/login-sessions/active');
+        assert.equal(calls.filter(call => call.path.endsWith('/qr')).length, 1);
+        assert.equal(calls.filter(call => call.method === 'POST').length, 0);
       } finally { await f.close(); }
     });
 
@@ -314,6 +340,7 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
           assert.equal(posts.length, 1);
           assert.deepEqual(posts[0].body.userOptions, { equipmentStamina: enabled, secretRealmMode: 'all' });
           assert.deepEqual(Object.keys(posts[0].body).sort(), ['loginType', 'requestId', 'userOptions']);
+          await closeQrDialog(f.page);
           await expectLockedOptions(f.page, enabled ? '已开启自动刷取装备' : '已停止自动刷取装备', secretRealmTitles.all);
         } finally { await f.close(); }
       });
@@ -342,6 +369,7 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
           assert.equal(posts.length, 1);
           assert.deepEqual(posts[0].body.userOptions, selected);
           assert.deepEqual(Object.keys(posts[0].body).sort(), ['loginType', 'requestId', 'userOptions']);
+          await closeQrDialog(f.page);
           await expectLockedOptions(f.page, secretRealmTitles[mode]);
           assert.equal(await f.page.getByRole('menuitemradio').count(), 0);
         } finally { await f.close(); }
@@ -385,6 +413,7 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await secretRealmMode(f.page).check();
         await generate(f.page).click();
         await f.page.locator('img[src^="blob:"]').waitFor();
+        await closeQrDialog(f.page);
         await expectLockedOptions(f.page, '已停止自动刷取装备', secretRealmTitles.all);
         assert.equal(callsToLogin(f.state.calls).filter(call => call.method === 'POST').length, 0);
       } finally { await f.close(); }
@@ -399,6 +428,7 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
           await secretRealmMode(f.page, 'skip').check();
           await generate(f.page).click();
           await f.page.locator('img[src^="blob:"]').waitFor();
+          await closeQrDialog(f.page);
           await expectLockedOptions(f.page, legacy ? secretRealmTitles.once : secretRealmTitles.all);
           assert.equal(callsToLogin(f.state.calls).filter(call => call.method === 'POST').length, 0);
         } finally { await f.close(); }
@@ -512,6 +542,8 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         expiring.expiresAt = new Date(Date.now() + 1_800).toISOString();
         await generate(f.page).click();
         await f.page.locator('img[src^="blob:"]').waitFor();
+        await qrDialog(f.page).getByText('等待登录超时', { exact: true }).waitFor();
+        await closeQrDialog(f.page);
         await f.page.locator('.task-result').getByRole('heading', { name: '等待登录超时', exact: true }).waitFor();
         assert.equal(await f.page.locator('img[src^="blob:"]').count(), 0);
         assert.equal(callsToLogin(f.state.calls).filter(call => call.path.endsWith('/active')).length, 2);
@@ -588,14 +620,24 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await expandRecords(f.page).click();
         await f.page.getByRole('log', { name: '任务执行日志' }).getByText(logs.at(-1).message, { exact: true }).waitFor();
         await expectStages(f.page, ['completed', 'active', 'pending']);
+        await closeDrawer(f.page);
         qrStatus = 'qr_ready';
         runStatus = 'waiting_scan';
         milestone('二维码已就绪，等待扫码登录。');
         await f.page.locator('img[src^="blob:"]').waitFor();
+        await closeQrDialog(f.page);
         await expectStages(f.page, ['completed', 'completed', 'pending']);
+        await closeDrawer(f.page);
+        await reopenQr(f.page).click();
+        await qrDialog(f.page).getByRole('img', { name: /登录二维码/ }).waitFor();
         runStatus = 'running_daily';
         startedAt = new Date().toISOString();
         milestone('登录完成，开始执行日常脚本。');
+        await qrDialog(f.page).getByText('脚本执行中', { exact: true }).waitFor();
+        assert.equal(await qrDialog(f.page).getByRole('img', { name: /登录二维码/ }).count(), 0);
+        await qrDialog(f.page).getByRole('button', { name: '查看任务进度与记录', exact: true }).click();
+        await qrDialog(f.page).waitFor({ state: 'hidden' });
+        await f.page.getByRole('dialog', { name: '本次任务', exact: true }).locator(':focus').waitFor();
         await expectStages(f.page, ['completed', 'completed', 'active']);
         await closeDrawer(f.page);
         await expectLockedOptions(f.page, '已停止自动刷取装备', secretRealmTitles.once);

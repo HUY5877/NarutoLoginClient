@@ -124,7 +124,10 @@ test('刷新优先恢复统一任务状态', { skip: unavailable || false, timeo
         try {
           await f.open();
           await until(() => f.state.calls.includes(`GET /api/login-sessions/${id}`));
-          if (status === 'waiting_scan') await f.page.locator('img[src^="blob:"]').waitFor();
+          if (status === 'waiting_scan') {
+            await f.page.getByRole('button', { name: '查看授权二维码', exact: true }).click();
+            await f.page.locator('.qr-auth-dialog img[src^="blob:"]').waitFor();
+          }
           assert.equal(await availableStarts(f.page).count(), 0);
           assert.equal(f.state.calls.some(call => call.startsWith('POST ')), false);
           assert.equal(f.state.calls.includes('GET /api/login-sessions/active'), false);

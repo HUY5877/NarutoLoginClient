@@ -16,15 +16,19 @@
   background: linear-gradient(105deg, #68502ce8, #342e22eb 58%, #524028de);
   box-shadow: inset 0 1px #fff2ce26, 0 .2rem .9rem #19160e38;
   backdrop-filter: blur(12px);
+  animation: scene-achievement-in .7s .25s cubic-bezier(.22, 1, .36, 1) both;
 }
+@keyframes scene-achievement-in { from { opacity: 0; transform: translateY(-14px) scale(.9); } to { opacity: 1; transform: none; } }
 .site-achievement-avatar {
   width: 2rem;
   height: 2rem;
   flex: none;
   object-fit: contain;
   border-radius: .475rem;
+  transition: transform .4s cubic-bezier(.34, 1, .64, 1);
 }
-.site-achievement h2 { font-size: .875rem; font-weight: 650; letter-spacing: .025em; }
+.site-achievement:hover .site-achievement-avatar { transform: rotate(-10deg) scale(1.15); }
+.site-achievement h2 { font-size: .875rem; font-weight: 650; letter-spacing: .05em; }
 .site-achievement-counter {
   display: inline-flex;
   align-items: baseline;
@@ -34,7 +38,7 @@
   border-inline-start: 1px solid #f0d69857;
   line-height: 1.25;
 }
-.site-achievement-label, .site-achievement-value > span { font-size: .75rem; color: #e9d4ae; }
+.site-achievement-label, .site-achievement-value > span:not(.sr-only) { font-size: .75rem; color: #e9d4ae; }
 .site-achievement-value { display: inline-flex; align-items: baseline; gap: .18rem; }
 .site-achievement-value strong {
   color: #fff1c4;
@@ -42,6 +46,8 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -.025em;
+  line-height: 1.1;
+  text-shadow: 0 0 14px #ffd16673;
 }
 .site-achievement-value[data-long] strong { font-size: 1rem; }
 .site-achievement-placeholder { width: 1.75rem; height: .625rem; border-radius: 1rem; background: #ebce8c40; }
@@ -53,11 +59,11 @@
   pointer-events: none;
   content: '';
   background: linear-gradient(108deg, transparent 15%, #ffdda92a 50%, transparent 85%);
-  animation: site-achievement-glint 2.5s ease-in-out infinite;
+  animation: site-achievement-glint 3.2s ease-in-out infinite;
 }
 @keyframes site-achievement-glint {
   from { transform: translateX(-120%); }
-  80%, to { transform: translateX(305%); }
+  70%, to { transform: translateX(320%); }
 }
 @media (max-width: 639px) {
   .site-achievement { min-height: 2rem; padding: .25rem .75rem; gap: .375rem; }
@@ -74,5 +80,7 @@
   .site-achievement-value[data-long] strong { font-size: .75rem; letter-spacing: -.04em; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .site-achievement { animation: none; }
+  .site-achievement:hover .site-achievement-avatar { transform: none; }
   .site-achievement[data-status='ready']::after { display: none; animation: none; }
 }

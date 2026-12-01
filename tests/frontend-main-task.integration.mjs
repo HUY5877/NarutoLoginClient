@@ -73,13 +73,13 @@ async function assertPortraitOnlyHero(page) {
   assert.equal(await page.locator('#welcome-title, #mobile-welcome-title, .village-hero-copy').count(), 0,
     'The old hero headline, platform label and explanation have been removed');
   assert.doesNotMatch(await page.locator('body').innerText(), /上号，\s*清日常。|上场，\s*拿下周胜。/);
-  const portrait = page.locator('.village-portrait:visible, .mobile-character:visible');
+  const portrait = page.locator('.konan-img:visible');
   assert.equal(await portrait.count(), 1, 'The current viewport must keep one visible character portrait');
   assert.equal(await portrait.isVisible(), true);
   const bounds = await portrait.boundingBox();
   assert.ok(bounds && bounds.width >= 64 && bounds.height >= 96, 'The retained portrait must have a usable visible size');
-  await portrait.locator('.konan-portrait-base').evaluate(image => image.decode());
-  assert.equal(await portrait.locator('.konan-portrait-base').evaluate(image => image.naturalWidth > 0), true);
+  await portrait.evaluate(image => image.decode());
+  assert.equal(await portrait.evaluate(image => image.naturalWidth > 0), true);
 }
 async function assertTaskPanelLinks(page) {
   const tabs = page.getByRole('tablist', { name: '主任务', exact: true }).getByRole('tab');
@@ -227,60 +227,53 @@ test('main task selection preserves task options and session ownership', { skip:
       assert.doesNotMatch(await portrait.textContent(), /纸蝶振翅，风正吹向光明的火影岩|以纸为翼，守护这份不凋的和平之花|微风已至，愿你的木叶之行如愿以偿/);
     }
 
-    await t.test('the fingertip butterfly releases one silent flock per cooldown by click or keyboard', async () => {
+    await t.test('the portrait stays still while fingertip butterflies and background bursts work separately', async () => {
       const f = await fixture({ reducedMotion: 'no-preference' }, false);
       try {
         await f.page.clock.install();
         await f.open();
         const portrait = f.page.getByRole('region', { name: '小南立绘', exact: true });
+        const burst = f.page.locator('.burst-layer');
+        const character = portrait.locator('.konan-img');
+        const before = await character.boundingBox();
+        await character.click();
+        assert.equal(await portrait.locator('.konan-dodge').count(), 0);
+        assert.equal(await burst.count(), 0);
         const butterfly = portrait.getByRole('button', { name: /纸蝶/ });
-        assert.equal(await butterfly.evaluate(element => element.tagName), 'BUTTON');
+        await butterfly.press('Enter');
         const flight = portrait.locator('svg.konan-flock');
-        await f.page.clock.pauseAt(new Date(Date.now() + 60_000));
-        await butterfly.click();
-        await flight.waitFor();
-        await portrait.locator('.konan-burst').waitFor({ state: 'attached' });
+        await flight.waitFor({ state: 'attached' });
         assert.equal(await flight.locator('.konan-flight').count(), 7);
+        assert.deepEqual(await character.boundingBox(), before);
+        assert.equal(await burst.count(), 0);
         await assertNoButterflyMessage(portrait);
-        await f.page.clock.fastForward(900);
-        await f.page.keyboard.press('Enter');
-        assert.equal(await flight.count(), 1);
-        assert.equal(await flight.locator('.konan-flight').count(), 7);
-        await f.page.clock.fastForward(550);
-        await flight.waitFor({ state: 'detached' });
-        const afterglow = portrait.locator('.konan-afterglow');
-        assert.equal(await afterglow.count(), 1, 'the butterfly afterglow remains after the flock leaves');
-        await butterfly.press('Enter');
-        assert.equal(await flight.count(), 0, 'the 1.5s cooldown outlasts the flight');
-        await f.page.clock.fastForward(100);
-        await butterfly.press('Enter');
-        await flight.waitFor();
-        await assertNoButterflyMessage(portrait);
-        await f.page.clock.fastForward(1700);
-        await flight.waitFor({ state: 'detached' });
-        assert.equal(await afterglow.count(), 1, 'releasing the flock again keeps one afterglow');
-        await butterfly.press('Space');
-        await flight.waitFor();
-        await assertNoButterflyMessage(portrait);
+        await f.page.mouse.click(580, 440);
+        await burst.waitFor({ state: 'attached' });
+        assert.equal(await burst.locator('.burst-shuriken').count(), 12);
         assert.deepEqual(loginCalls(f.state), []);
       } finally { await f.close(); }
     });
 
-    await t.test('touching the butterfly with reduced motion keeps the QR and registration notice in place', async () => {
+    await t.test('touching the portrait with reduced motion keeps the QR and static registration notice', async () => {
       const f = await fixture({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' });
       try {
         await f.open();
         await generate(f.page).click();
-        const qr = f.page.locator('.login-card img[src^="blob:"]');
+        const qrDialog = f.page.locator('.qr-auth-dialog');
+        const qr = qrDialog.locator('img[src^="blob:"]');
         await qr.waitFor();
         const imageUrl = await qr.getAttribute('src');
+        await f.page.keyboard.press('Escape');
+        await qrDialog.waitFor({ state: 'hidden' });
         const portrait = f.page.getByRole('region', { name: '小南立绘', exact: true });
         await portrait.getByRole('button', { name: /纸蝶/ }).tap();
         await portrait.locator('.konan-trick[data-effect="glow"]').waitFor({ state: 'attached' });
         await assertNoButterflyMessage(portrait);
-        assert.equal(await portrait.locator('svg.konan-flock, .konan-burst, .konan-afterglow').count(), 0);
+        assert.equal(await f.page.locator('.konan-flock, .burst-layer, .konan-dodge, .chakra-canvas').count(), 0);
         assert.equal(await portrait.getByRole('note', { name: '注册须知', exact: true }).isVisible(), true);
         assert.equal(await f.page.getByRole('dialog').count(), 0);
+        await f.page.getByRole('button', { name: '查看授权二维码', exact: true }).tap();
+        await qr.waitFor();
         assert.equal(await qr.getAttribute('src'), imageUrl);
         assert.equal(await f.page.getByRole('button', { name: '刷新二维码', exact: true }).isEnabled(), true);
         assert.equal(posts(f.state).length, 1);
@@ -351,6 +344,7 @@ test('main task selection preserves task options and session ownership', { skip:
         assert.deepEqual(loginCalls(f.state), [], 'Account login must not implicitly submit the chosen task');
         await generate(f.page).click();
         await f.page.locator('img[src^="blob:"]').waitFor();
+        await f.page.keyboard.press('Escape');
         assert.equal(posts(f.state).length, 1);
         assert.equal(posts(f.state)[0].body.userOptions.mainTask, 'arena_weekly');
         assert.equal(await isSelected(weekly(f.page)), true);
@@ -371,6 +365,7 @@ test('main task selection preserves task options and session ownership', { skip:
         gate.resolve();
         await f.page.locator('img[src^="blob:"]').waitFor();
         assert.deepEqual(posts(f.state)[0].body.userOptions, weeklyOptions);
+        await f.page.keyboard.press('Escape');
         assert.equal(await daily(f.page).isDisabled(), true);
         assert.equal(await weekly(f.page).isDisabled(), true);
         f.state.active = () => ({ session: session('qr_ready', weeklyOptions), showGetButton: false });
@@ -378,14 +373,16 @@ test('main task selection preserves task options and session ownership', { skip:
         const beforeReload = posts(f.state).length;
         await f.page.reload({ waitUntil: 'networkidle' });
         assert.equal(posts(f.state).length, beforeReload, 'Reload restores the QR without creating another task');
-        await f.page.locator('img[src^="blob:"]').waitFor();
         assert.equal(await isSelected(weekly(f.page)), true);
         assert.equal(await daily(f.page).isDisabled(), true);
+        await f.page.getByRole('button', { name: '查看授权二维码', exact: true }).click();
+        await f.page.locator('img[src^="blob:"]').waitFor();
         await f.page.getByRole('button', { name: '刷新二维码', exact: true }).click();
         await f.page.locator('img[src^="blob:"]').waitFor();
         assert.equal(posts(f.state).length, 2, 'Recovery reuses the existing session');
         assert.equal(posts(f.state)[1].path, `/api/login-sessions/${sessionId}/refresh`);
         assert.deepEqual(posts(f.state)[1].body, {}, 'Refresh reuses saved server options');
+        await f.page.keyboard.press('Escape');
         assert.equal(await isSelected(weekly(f.page)), true);
         assert.equal(await weekly(f.page).isDisabled(), true);
         await weeklyPanel(f.page).waitFor();

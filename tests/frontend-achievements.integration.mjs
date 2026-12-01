@@ -214,7 +214,7 @@ test('the public site achievement shows only task request totals', { skip: skip 
       }
       const portrait = f.page.getByRole('region', { name: '小南立绘', exact: true });
       const notice = portrait.getByRole('note', { name: '注册须知', exact: true });
-      await notice.getByText(/注册后请加群.*群主审核/).waitFor();
+      assert.match(await notice.locator('.bubble-message .sr-only').textContent(), /加入下方 QQ 群|联系群主审核|陌生加群申请/);
       assert.equal(await notice.getByText('993904975', { exact: true }).isVisible(), true);
       assert.equal(await f.page.getByRole('button', { name: /注册须知/ }).count(), 0);
       const homeUrl = f.page.url();

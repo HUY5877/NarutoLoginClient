@@ -1,7 +1,9 @@
-.konan-trick {
-  /* The original butterfly sits at (747, 363) in the 1024 × 1536 portrait. */
+.konan-figure {
+  /* Fingertip in the original 1024 × 1536 portrait. */
   --finger-x: 72.95%;
   --finger-y: 23.63%;
+}
+.konan-trick {
   position: absolute;
   z-index: 1;
   inset: 0;
@@ -102,7 +104,11 @@
   22% { opacity: .85; }
   to { transform: translate(calc(-.8 * var(--glow-drift)), calc(-.6 * var(--glow-drift))) rotate(17deg); opacity: 0; }
 }
-.mobile-character-scene:has(.konan-trick[data-effect='flight']) .konan-portrait .konan-butterfly-wing { animation-duration: .24s; }
+.konan-butterfly-wing { transform-box: fill-box; animation: konan-wing-fold .5s ease-in-out infinite; }
+.konan-butterfly-wing-left { transform-origin: right 62%; }
+.konan-butterfly-wing-right { transform-origin: left 62%; }
+.konan-figure:has(.konan-trick[data-effect='flight']) .konan-butterfly .konan-butterfly-wing { animation-duration: .24s; }
+@keyframes konan-wing-fold { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(.24); } }
 .konan-flock {
   position: absolute;
   bottom: calc(100% - var(--finger-y));
@@ -117,7 +123,6 @@
 .konan-flight .konan-butterfly-wing { animation: konan-wing-fold .23s ease-in-out infinite; }
 @keyframes konan-flight-fade { 0% { opacity: 0; } 8%, 70% { opacity: 1; } 100% { opacity: 0; } }
 @media (max-width: 639px) {
-  .konan-trick { --finger-y: calc(23.63% + var(--portrait-shift, 0px)); }
   .konan-flock { width: clamp(9rem, 54vw, 15rem); }
   .konan-burst { --burst-size: 64px; --shard-distance: 26px; }
   .konan-burst i:nth-child(even) { display: none; }

@@ -74,9 +74,12 @@ test('抓号接收后立即显示扫码成功，隐藏二维码和刷新，并�
         await page.goto(origin, { waitUntil: 'networkidle' });
         await page.getByRole('button', { name: '获取授权二维码', exact: true }).click();
         const card = page.locator('.login-card');
-        await card.getByRole('img', { name: /登录二维码/ }).waitFor();
+        const qrDialog = page.locator('.qr-auth-dialog');
+        await qrDialog.getByRole('img', { name: /登录二维码/ }).waitFor();
         captured = true;
-        await card.getByText('扫码成功', { exact: true }).first().waitFor();
+        await qrDialog.getByText('扫码成功', { exact: true }).first().waitFor();
+        assert.equal(await qrDialog.getByRole('img', { name: /登录二维码/ }).count(), 0);
+        await page.keyboard.press('Escape');
         assert.equal(await card.getByRole('img', { name: /登录二维码/ }).count(), 0);
         assert.equal(await page.getByRole('button', { name: '刷新二维码', exact: true }).count(), 0);
         assert.equal(await card.getAttribute('data-authorized'), 'false');

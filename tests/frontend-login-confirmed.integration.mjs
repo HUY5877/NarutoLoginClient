@@ -125,6 +125,10 @@ test('QR authorization confirmation and queue expiry', { skip: skip || false, ti
           await f.page.getByLabel(/^剩余 \d+ 秒$/).waitFor();
           await until(() => f.state.calls.includes(`/api/task-runs/${taskId}/events`));
           await f.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 120_000; });
+          if (sessionStatus === 'qr_ready') {
+            await f.page.locator('.qr-auth-dialog').getByText('等待登录超时', { exact: true }).waitFor();
+            await f.page.keyboard.press('Escape');
+          }
           await f.page.locator('.task-result').getByRole('heading', { name: '等待登录超时', exact: true }).waitFor();
           assert.doesNotMatch(await f.page.locator('body').innerText(), /实例紧张|排队超时/);
         } finally { await f.close(); }
@@ -142,9 +146,10 @@ test('QR authorization confirmation and queue expiry', { skip: skip || false, ti
         assert.match(await image.getAttribute('alt'), /手机QQ扫码授权/);
         assert.doesNotMatch(await f.page.locator('body').innerText(), /模拟二维码|模拟登录演示|不能授权或登录真实账号/);
         f.state.status = 'finishing_login';
-        await f.page.locator('.login-card').getByText('正在进入游戏', { exact: true }).first().waitFor();
+        await f.page.locator('.qr-auth-dialog').getByText('正在进入游戏', { exact: true }).first().waitFor();
         assert.equal(await image.count(), 0);
         assert.equal(await countdown.count(), 0);
+        await f.page.keyboard.press('Escape');
         const before = f.state.calls.filter(value => value.startsWith('/api/login-sessions')).length;
         await f.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 120_000; });
         await f.page.waitForTimeout(1_100); // Exercise the existing once-per-second expiry effect.

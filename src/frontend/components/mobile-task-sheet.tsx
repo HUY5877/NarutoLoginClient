@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ChevronRight, ListChecks, X } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { ChevronRight, Scroll, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import type { MainTask } from '../../shared/user-options';
 import './task-sheet.css';
 
-export function MobileTaskSheet({ open, onOpenChange, children, mainTask = 'daily' }: {
+export function MobileTaskSheet({ open, onOpenChange, children, mainTask = 'daily', triggerRef }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
   mainTask?: MainTask;
+  triggerRef?: Ref<HTMLButtonElement>;
 }) {
   const opener = useRef<HTMLElement | null>(null);
   const gesture = useRef<{ y: number; time: number; distance: number } | null>(null);
@@ -26,8 +27,8 @@ export function MobileTaskSheet({ open, onOpenChange, children, mainTask = 'dail
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" className="mobile-task-toggle task-sheet-toggle w-full gap-2" aria-label="任务进度与记录">
-          <ListChecks aria-hidden="true" /><span>任务进度与记录</span><ChevronRight aria-hidden="true" />
+        <Button ref={triggerRef} type="button" variant="outline" className="mobile-task-toggle task-sheet-toggle w-full gap-2" aria-label="任务进度与记录">
+          <Scroll aria-hidden="true" /><span>任务进度与记录</span><ChevronRight aria-hidden="true" />
         </Button>
       </DialogTrigger>
       <DialogContent className="mobile-task-sheet task-drawer" showCloseButton={false} data-dragging={dragging}
@@ -73,7 +74,7 @@ export function MobileTaskSheet({ open, onOpenChange, children, mainTask = 'dail
           <span aria-hidden="true" />
         </button>
         <DialogHeader className="task-sheet-heading">
-          <DialogTitle>本次任务</DialogTitle>
+          <DialogTitle><Scroll aria-hidden="true" />本次任务</DialogTitle>
           <DialogDescription>登录进度、{mainTask === 'arena_weekly' ? '周胜' : '日常'}状态和执行记录</DialogDescription>
         </DialogHeader>
         <DialogClose asChild><Button variant="ghost" size="icon" className="task-sheet-close" aria-label="关闭任务进度"><X aria-hidden="true" /></Button></DialogClose>

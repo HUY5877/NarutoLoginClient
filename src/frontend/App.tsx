@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -22,13 +22,14 @@ import { AuthDialog } from '@/components/auth-dialog';
 import { RobotBindingMenu } from '@/components/robot-binding-menu';
 import { McpBindingDialog } from '@/components/mcp-binding-dialog';
 import { AdminMenu } from '@/components/admin-menu';
-import { VillageParticles } from '@/components/village-particles';
+import { QuoteTicker, SceneEffects, VillageBackdrop } from '@/components/village-scene';
 import { MobileVillageHero } from '@/components/mobile-village-hero';
 import { MobileTaskSheet } from '@/components/mobile-task-sheet';
 import { TaskProgressCards } from '@/components/task-progress-cards';
 import { SiteEnvironmentBadge } from '@/components/site-environment-badge';
 import { SiteAchievement } from '@/components/site-achievement';
 import { MainTaskSwitch } from '@/components/main-task-switch';
+import { QrAuthorizationDialog } from '@/components/qr-authorization-dialog';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -42,6 +43,7 @@ import {
 } from '@/components/ui/card';
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -73,7 +75,8 @@ import { TaskRunPanel } from '@/components/task-run-panel';
 import { deriveTaskProgress, hasCapturedScan, hasGameAuthorization, selectProgressRun } from '@/lib/task-progress';
 import { isRunTerminal } from '@/lib/task-run';
 import { deriveDailyCompletion } from '@/lib/daily-completion';
-import { DEFAULT_USER_OPTIONS, getMainTask, parseUserOptions, type MainTask, type SecretRealmMode } from '../shared/user-options';
+import { villageCopy } from '@/lib/village-copy';
+import { DEFAULT_USER_OPTIONS, getMainTask, parseUserOptions, type SecretRealmMode } from '../shared/user-options';
 import { DEFAULT_LOGIN_TYPE, loginTypes, loginTypeLabels, loginScanApp, parseLoginType } from '../shared/login-types';
 
 const secretRealmChoices: Array<{ value: SecretRealmMode; title: string }> = [
@@ -89,7 +92,7 @@ function ChannelBadge({ app }: { app: 'QQ' | '微信' }) {
 
 const channelDevice = (type: string) => type.startsWith('ios_') ? 'iOS' : '安卓';
 
-function LoginHelp({ mainTask = 'daily' }: { mainTask?: MainTask }) {
+function LoginHelp() {
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -104,11 +107,7 @@ function LoginHelp({ mainTask = 'daily' }: { mainTask?: MainTask }) {
           <DialogDescription>QQ 区用手机 QQ，微信区用微信。</DialogDescription>
         </DialogHeader>
         <ItemGroup className="py-1">
-          {[
-            ['获取授权二维码', '登录后选择账号归属和任务配置。二维码准备好后会自动显示。'],
-            ['扫码并确认', '用对应的手机应用扫描二维码，在手机上确认登录。'],
-            ['等待自动登录游戏', `进入游戏后自动执行${mainTask === 'arena_weekly' ? '决斗场周胜' : '日常任务'}，可在执行记录中查看进度。`],
-          ].map(([title, description], index) => (
+          {villageCopy.helpSteps.map(([title, description], index) => (
             <Item key={title} role="listitem" size="sm" className="items-start px-0">
               <ItemMedia variant="icon" className="size-8 rounded-lg bg-primary/10 text-primary">
                 <span className="text-sm font-semibold">{index + 1}</span>
@@ -120,11 +119,8 @@ function LoginHelp({ mainTask = 'daily' }: { mainTask?: MainTask }) {
             </Item>
           ))}
         </ItemGroup>
-        <Alert>
-          <Clock3 aria-hidden="true" />
-          <AlertTitle>二维码失效后，点击「刷新二维码」</AlertTitle>
-          <AlertDescription>实例分配后保留 10 分钟供扫码，刷新不会延长占用时间。超时未扫码成功会自动关闭实例。扫码成功后继续执行{mainTask === 'arena_weekly' ? '周胜任务' : '日常'}。</AlertDescription>
-        </Alert>
+        <DialogClose asChild><Button className="scene-help-confirm">{villageCopy.helpConfirm}</Button></DialogClose>
+        <p className="scene-help-limit"><Clock3 aria-hidden="true" />{villageCopy.refreshLimit}</p>
       </DialogContent>
     </Dialog>
   );
@@ -135,6 +131,11 @@ export default function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [qrDialogOpen, setQrDialogOpen] = useState(false);
+  const [openWhenReady, setOpenWhenReady] = useState(false);
+  const showQrButton = useRef<HTMLButtonElement>(null);
+  const startButton = useRef<HTMLButtonElement>(null);
+  const detailsButton = useRef<HTMLButtonElement>(null);
   const [submissionRevision, setSubmissionRevision] = useState<number | null>(null);
   const {
     phase,
@@ -171,7 +172,13 @@ export default function App() {
     if (taskRun.restored) restoreTask(taskRun.task, taskRun.run);
     else if (taskRun.error) failTaskRestore();
   }, [auth.user?.id, taskRun.restored, taskRun.task, taskRun.run, taskRun.error, restoreTask, failTaskRestore]);
-  useEffect(() => { setSubmissionRevision(null); setMobileDetailsOpen(false); setOptionsOpen(false); }, [auth.user?.id]);
+  useEffect(() => {
+    setSubmissionRevision(null);
+    setMobileDetailsOpen(false);
+    setOptionsOpen(false);
+    setQrDialogOpen(false);
+    setOpenWhenReady(false);
+  }, [auth.user?.id]);
   const resumeSaved = canResumePending && showGetButton;
   useEffect(() => {
     if (resumeSaved) setSubmissionRevision(acceptedRevision);
@@ -226,28 +233,33 @@ export default function App() {
     }
   }, [session?.id, currentRun?.taskId, currentRun?.status, currentRun?.authorizedAt, currentRun?.startedAt, confirmLogin]);
   const lockedSettings = Boolean(auth.user && !ended && !canEditShownOptions);
+  const canOpenQr = Boolean(ready || canRefresh);
+
+  useEffect(() => {
+    if (!openWhenReady) return;
+    if (ended || scanComplete || canRetryQuery) {
+      setOpenWhenReady(false);
+    } else if (ready && !authOpen && !mobileDetailsOpen && !document.querySelector('[role="dialog"][data-state="open"]')) {
+      setOpenWhenReady(false);
+      setQrDialogOpen(true);
+    }
+  }, [openWhenReady, ready, ended, scanComplete, canRetryQuery, authOpen, mobileDetailsOpen]);
 
   return (
     <div className="login-shell min-h-svh text-foreground" data-main-task={mainTask} data-running={lockedSettings}>
-      <div className="village-backdrop" aria-hidden="true">
-        <picture>
-          <source media="(max-width: 639px)" srcSet="/images/konoha-background-mobile.webp" />
-          <img src="/images/konoha-background.webp" alt="" width="1536" height="1024" fetchPriority="high" />
-        </picture>
-        <VillageParticles />
-      </div>
+      <VillageBackdrop />
       <header className="village-header">
         <div className="village-header-inner">
           <div className="village-brand" aria-label="忍者日常">
             <img src="/icons/ink-leaf.png" alt="" width="34" height="34" />
-            <span className="text-base font-bold tracking-wide">忍者日常<SiteEnvironmentBadge /></span>
+            <span className="village-brand-name">忍者日常<SiteEnvironmentBadge /></span>
           </div>
           <div className="scene-resources">
             <Button type="button" variant="ghost" size="sm" className="scene-nav-button scene-record-link"
               aria-label="打开任务记录" title="打开任务记录" onClick={() => setMobileDetailsOpen(true)}>
               <ListChecks aria-hidden="true" /><span>任务记录</span>
             </Button>
-            <LoginHelp mainTask={mainTask} />
+            <LoginHelp />
           </div>
           <div className="village-account">
             {auth.loading ? <Spinner aria-label="正在读取账户状态" className="size-4" /> : auth.user ? (
@@ -282,10 +294,10 @@ export default function App() {
         </div>
       </header>
 
-      <main className="village-main" data-mobile-qr-ready={ready}>
+      <main className="village-main">
         <h1 className="sr-only">任务中心</h1>
         <div className="village-achievement"><SiteAchievement /></div>
-        <MobileVillageHero />
+        <MobileVillageHero messages={villageCopy.registration} />
         {auth.error && !authOpen && (
           <Alert variant="destructive" className="village-glass auth-notice mb-5" role="alert">
             <CircleAlert aria-hidden="true" />
@@ -305,7 +317,7 @@ export default function App() {
                 任务工作台
               </CardTitle>
               {phase === 'idle' && !ended && !scanComplete && !resumeSaved && <CardDescription className="text-sm">
-                {auth.user ? '选择区服及策略，再获取授权二维码。' : '先登录忍者日常账户，再获取二维码。'}
+                {auth.user ? isArenaWeekly ? villageCopy.arena : villageCopy.workbench : villageCopy.visitor}
               </CardDescription>}
               {auth.user && !ended && !lockedSettings && <CardAction>
                 <Badge variant="secondary" className="gap-1.5 font-normal">
@@ -327,34 +339,23 @@ export default function App() {
                   {(resultTone !== 'success' || !hasGameAuthorization(currentRun)) &&
                     <p className="task-result-detail">{progress.hint}</p>}
                 </section>
-              ) : !canRetryQuery && (phase !== 'idle' || scanComplete) && <div key={ready ? 'qr' : authorizationComplete ? 'authorized' : scanCaptured ? 'scan_captured' : phase} className="qr-frame w-full max-w-64" data-ready={ready ? 'true' : undefined} aria-busy={qrPending}>
-                <div className="qr-content relative aspect-square overflow-hidden rounded-xl border border-dashed border-foreground/20 bg-transparent">
-                  {ready && qrUrl ? (
-                    <img
-                      className="size-full object-contain"
-                      src={qrUrl}
-                      alt={`火影忍者 ${loginTypeLabels[displayedLoginType]}登录二维码，请使用手机${scanApp}扫码授权`}
-                      onError={handleQrError}
-                    />
-                  ) : (
-                    <div className="workbench-status">
-                      <div className="workbench-status-icon" aria-hidden="true">
-                        {scanComplete ? <CheckCheck /> : qrPending ? <Spinner className="motion-reduce:animate-none" />
-                          : <img src="/icons/ink-leaf.png" alt="" width="26" height="26" />}
-                      </div>
-                      <div className="qr-copy" role="status">
-                        <h3>{scanComplete ? progress.summary : statusLabel}</h3>
-                        <p>{scanComplete ? progress.hint : '二维码准备好后会自动显示。'}</p>
-                      </div>
-                    </div>
-                  )}
+              ) : !qrDialogOpen && !ready && !canRetryQuery && (phase !== 'idle' || scanComplete) && (
+                <div className="workbench-status" aria-busy={qrPending}>
+                  <div className="workbench-status-icon" aria-hidden="true">
+                    {scanComplete ? <CheckCheck /> : qrPending ? <Spinner className="motion-reduce:animate-none" />
+                      : <img src="/icons/ink-leaf.png" alt="" width="26" height="26" />}
+                  </div>
+                  <div className="qr-copy" role="status">
+                    <h3>{scanComplete ? progress.summary : statusLabel}</h3>
+                    <p>{scanComplete ? progress.hint : '二维码准备好后会自动显示。'}</p>
+                  </div>
                 </div>
-              </div>}
+              )}
 
-              {!ended && !scanComplete && !canRetryQuery && (ready || retrying || remainingSeconds > 0) && <div className="login-status mt-5 flex min-h-6 flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm" role="status" aria-live="polite" aria-atomic="true">
+              {!qrDialogOpen && !ended && !scanComplete && !canRetryQuery && (ready || retrying || remainingSeconds > 0) && <div className="login-status mt-5 flex min-h-6 flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm" role="status" aria-live="polite" aria-atomic="true">
                 {(ready || retrying) && <span className="inline-flex items-center gap-2 text-muted-foreground">
                   {ready ? <Check className="size-4 text-primary" aria-hidden="true" /> : <Spinner aria-hidden="true" className="size-3.5 motion-reduce:animate-none" />}
-                  {ready ? `请用手机${scanApp}扫码，并在${scanApp}中确认登录。` : '连接暂时中断，正在重试…'}
+                  {ready ? villageCopy.waitingForScan.replace('{app}', scanApp) : '连接暂时中断，正在重试…'}
                 </span>}
                 {remainingSeconds > 0 && !showGetButton && (
                   <Badge variant="secondary" className="gap-1.5 font-mono tabular-nums" aria-label={`剩余 ${remainingSeconds} 秒`}>
@@ -374,14 +375,16 @@ export default function App() {
 
               {canRetryQuery && auth.user && (
                 <Button type="button" size="lg" className="login-action mt-6 h-12 w-full max-w-sm gap-2"
-                  disabled={auth.busy} onClick={() => { if (!taskRun.restored) taskRun.retry(); else void retryQuery(); }}>
+                  disabled={auth.busy} onClick={() => {
+                    setOpenWhenReady(true);
+                    if (!taskRun.restored) taskRun.retry(); else void retryQuery();
+                  }}>
                   <RefreshCw aria-hidden="true" />{taskRun.restored && canResumePending ? '继续本次申请' : '重试连接'}
                 </Button>
               )}
-              {canRefresh && <Button type="button" size="lg" variant={ready ? 'default' : 'outline'}
-                className={`qr-refresh-action mt-3 h-11 w-full max-w-sm gap-2 ${ready ? 'login-action' : ''}`}
-                disabled={auth.busy} onClick={() => { void refreshQr(); }}>
-                <RefreshCw aria-hidden="true" />刷新二维码
+              {canOpenQr && <Button ref={showQrButton} type="button" size="lg" className="login-action gap-2"
+                disabled={auth.busy} onClick={() => { setOpenWhenReady(false); setQrDialogOpen(true); }}>
+                <QrCode aria-hidden="true" />查看授权二维码
               </Button>}
 
               {auth.user && ended && canStart && <div className="next-run-config">
@@ -489,22 +492,29 @@ export default function App() {
 
               </div>
               {!auth.loading && (!auth.user || canStart) && <Button
+                ref={startButton}
                 type="button"
                 size="lg"
                 className="login-action mt-6 h-12 w-full max-w-sm gap-2 text-sm font-semibold"
-                onClick={() => { if (auth.user) { setOptionsOpen(false); setSubmissionRevision(acceptedRevision); startLogin(); } else openLogin(); }}
+                onClick={() => {
+                  if (!auth.user) { openLogin(); return; }
+                  setOpenWhenReady(true);
+                  setOptionsOpen(false);
+                  setSubmissionRevision(acceptedRevision);
+                  startLogin();
+                }}
                 disabled={auth.busy}
               >
                 {!auth.user ? <LogIn aria-hidden="true" /> : phase === 'idle' ? <QrCode aria-hidden="true" />
                     : <RefreshCw aria-hidden="true" />}
                 {!auth.user ? '登录后获取二维码' : resumeSaved ? '继续本次申请' : ended ? '再次运行' : '获取授权二维码'}
-                {phase === 'idle' && !auth.loading && <ArrowRight className="ml-1" aria-hidden="true" />}
+                {phase === 'idle' && !auth.loading && <ArrowRight className="cta-arrow" aria-hidden="true" />}
               </Button>}
               {!ended && !scanComplete && <p className="qr-sharing-note mt-3 flex items-start gap-1.5 text-center text-xs leading-5 text-muted-foreground">
                 <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                {session?.loginStartedAt ? '实例保留 10 分钟供扫码，刷新不会延长占用' : '同一账户共用一个实例，分配后有 10 分钟扫码时间'}
+                {session?.loginStartedAt ? villageCopy.refreshLimit : villageCopy.timeLimit}
               </p>}
-              <MobileTaskSheet open={mobileDetailsOpen} onOpenChange={setMobileDetailsOpen} mainTask={progress.mainTask}>
+              <MobileTaskSheet open={mobileDetailsOpen} onOpenChange={setMobileDetailsOpen} mainTask={progress.mainTask} triggerRef={detailsButton}>
                 <TaskProgressCards progress={progress}>
                   {auth.user && (visibleRun.task || visibleRun.error) && <TaskRunPanel view={visibleRun} retry={taskRun.retry} />}
                   {progress.taskId && <p className="task-sheet-session">申请编号 <code>{progress.taskId}</code></p>}
@@ -514,6 +524,18 @@ export default function App() {
           </Card>
         </MainTaskSwitch>
       </main>
+      <QuoteTicker quotes={villageCopy.ticker} />
+      <SceneEffects />
+      <QrAuthorizationDialog open={qrDialogOpen} onOpenChange={setQrDialogOpen}
+        phase={phase} progress={progress} session={session} qrUrl={ready ? qrUrl : null}
+        channelLabel={loginTypeLabels[displayedLoginType]} scanApp={scanApp}
+        remainingSeconds={remainingSeconds} countdown={countdown} authorized={authorizationComplete}
+        scanCaptured={scanCaptured} ended={ended} onImageError={handleQrError}
+        onRefresh={canRefresh && !auth.busy ? () => { void refreshQr(); } : undefined}
+        onRetry={canRetryQuery && !auth.busy ? () => { if (!taskRun.restored) taskRun.retry(); else void retryQuery(); } : undefined}
+        retryLabel={taskRun.restored && canResumePending ? '继续本次申请' : undefined} retrying={retrying} error={error}
+        returnFocus={() => showQrButton.current ?? startButton.current ?? detailsButton.current}
+        onViewProgress={() => { setQrDialogOpen(false); setMobileDetailsOpen(true); }} />
       <McpBindingDialog user={auth.user} authLoading={auth.loading} loginOpen={authOpen}
         onLogin={openLogin} onUnauthorized={auth.handleUnauthorized} />
       <AuthDialog open={authOpen} onOpenChange={setAuthOpen} busy={auth.busy}

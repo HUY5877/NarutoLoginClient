@@ -1,9 +1,41 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import './site-achievement.css';
 
 const refreshDelay = 60_000;
 const requestTimeout = 5_000;
 const achievementNumber = new Intl.NumberFormat('zh-CN');
+
+function useAnimatedCount(target: number | null) {
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const lastValue = useRef(0);
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    if (target === null) {
+      lastValue.current = 0;
+      setValue(0);
+      return;
+    }
+    const start = lastValue.current;
+    if (reducedMotion || target <= start) {
+      lastValue.current = target;
+      setValue(target);
+      return;
+    }
+    const startedAt = performance.now();
+    let frame: number;
+    function tick(now: number) {
+      const progress = Math.min(1, (now - startedAt) / 1800);
+      const next = Math.round(start + (target! - start) * (1 - (1 - progress) ** 3));
+      lastValue.current = next;
+      setValue(next);
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    }
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, reducedMotion]);
+  return reducedMotion && target !== null ? target : value;
+}
 
 export function SiteAchievement() {
   const titleId = useId();
@@ -60,6 +92,7 @@ export function SiteAchievement() {
     };
   }, []);
 
+  const displayCount = useAnimatedCount(requestCount);
   const total = requestCount === null ? null : achievementNumber.format(requestCount);
   return (
     <section className="site-achievement" aria-labelledby={titleId} data-status={total === null ? 'loading' : 'ready'}>
@@ -69,7 +102,8 @@ export function SiteAchievement() {
         {total !== null ? <>
           <span className="site-achievement-label">累计申请</span>
           <span className="site-achievement-value" data-long={total.length > 10 ? '' : undefined}>
-            <strong>{total}</strong> <span>次</span>
+            <strong aria-hidden="true">{achievementNumber.format(displayCount)}</strong>
+            <span className="sr-only">{total}</span> <span>次</span>
           </span>
         </> : <>
           <span className="site-achievement-label">正在读取成就统计</span>
