@@ -46,10 +46,12 @@ export function QrAuthorizationDialog({
   const ready = phase === 'qr_ready' && qrUrl && remainingSeconds > 0 && !ended && !scanned;
   const failed = ended ? progress.tone === 'danger' : !scanned && (phase === 'failed' || phase === 'expired');
   const stage = failed ? 'failed' : ended ? 'result' : scanned ? 'scanned' : queryFailed ? 'retry' : ready ? 'ready' : 'pending';
-  const success = !failed && authorized;
+  const success = !failed && (authorized || scanCaptured && !ended);
+  const awaitingGame = success && !authorized;
   const status = queryFailed ? '申请状态暂时无法确认' : stage === 'pending' ? pendingLabel : progress.summary;
   const hint = ready ? villageCopy.scanHint : queryFailed ? error || progress.hint
-    : success && !ended ? '授权成功，正在进入游戏。'
+    : awaitingGame ? '已收到扫码结果。'
+      : success && !ended ? '授权成功，正在进入游戏。'
       : progress.hint;
   const currentSession = progress.taskId === session?.id ? session : null;
   const duration = currentSession ? (Date.parse(currentSession.expiresAt) - Date.parse(currentSession.loginStartedAt ?? currentSession.createdAt)) / 1000 : 0;
@@ -84,9 +86,9 @@ export function QrAuthorizationDialog({
           ) : (
             <div className="qr-auth-outcome" role="status">
               <span className="qr-auth-seal">{success ? <Check aria-hidden="true" strokeWidth={3} /> : <Icon aria-hidden="true" />}</span>
-              <strong>{success && !ended ? '扫码成功 · 授权已接收' : status}</strong>
-              {success && !ended && <p>{status}</p>}
-              {success && <span className="qr-auth-success-bar" aria-hidden="true" />}
+              <strong>{awaitingGame ? '扫码成功' : success && !ended ? '扫码成功 · 授权已接收' : status}</strong>
+              {success && !ended && <p>{awaitingGame ? '正在登录游戏' : status}</p>}
+              {success && <span className="qr-auth-success-bar" data-confirmed={authorized || undefined} aria-hidden="true"><span /></span>}
             </div>
           )}
           {!success && <div className="qr-auth-status">

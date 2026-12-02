@@ -86,8 +86,12 @@
 }
 .task-drawer .task-sheet-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .task-drawer .task-sheet-body[hidden] { display: none; }
-.task-drawer .task-sheet-body [role='log'] { background: #171d19; border-color: var(--border); color: var(--foreground); }
-.task-drawer [role='log'] .text-amber-700 { color: #f0cf93; }
+.task-drawer .task-sheet-body .task-run-panel {
+  background: rgb(14 18 16 / 82%);
+  backdrop-filter: blur(8px);
+  border-color: var(--border);
+  box-shadow: 0 .35rem 1.25rem rgb(0 0 0 / 20%);
+}
 
   .task-drawer.mobile-task-sheet {
     inset: 0 0 0 auto;

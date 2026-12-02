@@ -35,10 +35,10 @@ export function TaskRunPanel({ view, retry }: { view: TaskRunView | null; retry:
         const area = event.currentTarget;
         following.current = area.scrollHeight - area.scrollTop - area.clientHeight < 48;
       }}
-      className="max-h-80 overflow-y-auto rounded-lg border border-border/70 bg-background/55 p-3 text-xs leading-6 sm:p-4">
-      {view?.logs.map(log => <div key={log.id} className="flex items-start gap-2 font-mono">
-        <time dateTime={log.time} className="shrink-0 tabular-nums text-muted-foreground">{timeLabel(log.time)}</time>
-        <span className={`shrink-0 ${log.level === 'ERROR' ? 'text-destructive' : log.level === 'WARNING' ? 'text-amber-700' : 'text-muted-foreground'}`}>{levelLabels[log.level]}</span>
+      className="task-run-panel max-h-80 overflow-y-auto rounded-lg border p-4 text-xs leading-6 sm:p-5">
+      {view?.logs.map(log => <div key={log.id} className="not-first:mt-1 flex items-start gap-2 font-mono">
+        <time dateTime={log.time} className="shrink-0 tabular-nums text-muted-foreground/80">{timeLabel(log.time)}</time>
+        <span className={`shrink-0 ${log.level === 'ERROR' ? 'text-[#d7928b]' : log.level === 'WARNING' ? 'text-[#d5b67c]' : 'text-muted-foreground'}`}>{levelLabels[log.level]}</span>
         <span className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{log.message}</span>
       </div>)}
       {error ? (

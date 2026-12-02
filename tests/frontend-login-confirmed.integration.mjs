@@ -54,7 +54,7 @@ test('QR authorization confirmation and queue expiry', { skip: skip || false, ti
         simulation: true, showGetButton: false,
         userOptions: { equipmentStamina: true, secretRealmMode } };
       const state = { status: runStatus, detailStatus: sessionStatus, detailHttpStatus: 200,
-        startedAt: dailyStarted ? time : null, secretRealmCompletedAt: secretRealmCompleted ? time : undefined, errorCode: undefined,
+        startedAt: dailyStarted ? time : null, secretRealmCompletedAt: secretRealmCompleted ? time : undefined, errorCode: undefined, scanCaptured: false,
         calls: [], errors: [], logs: [], oldRequested: false, oldGate: deferred() };
       page.on('pageerror', error => state.errors.push(error.message));
       await context.route('**/*', async route => {
@@ -90,6 +90,7 @@ test('QR authorization confirmation and queue expiry', { skip: skip || false, ti
           body = { task: { ...session, id }, run: status ? { taskId: id, status, updatedAt: time, startedAt: state.startedAt, finishedAt: null,
             ...(state.secretRealmCompletedAt ? { secretRealmCompletedAt: state.secretRealmCompletedAt } : {}),
             ...(state.errorCode ? { errorCode: state.errorCode } : {}),
+            ...(state.scanCaptured ? { scanCapturedAt: time } : {}),
             ...(status === 'finishing_login' ? { authorizedAt: time } : {}) } : null,
           logs, nextCursor: state.logs.at(-1)?.id || after, hasMore: false, truncated: false };
         } else { state.errors.push(`Unexpected API ${url.pathname}`); return route.fulfill({ status: 404, json: {} }); }
@@ -148,10 +149,19 @@ test('QR authorization confirmation and queue expiry', { skip: skip || false, ti
         await countdown.waitFor();
         assert.match(await image.getAttribute('alt'), /手机QQ扫码授权/);
         assert.doesNotMatch(await f.page.locator('body').innerText(), /模拟二维码|模拟登录演示|不能授权或登录真实账号/);
-        f.state.status = 'finishing_login';
         const dialog = qrDialog(f.page);
+        f.state.scanCaptured = true;
+        await dialog.getByText('扫码成功', { exact: true }).waitFor();
+        await dialog.getByText('正在登录游戏', { exact: true }).waitFor();
+        assert.equal(await dialog.getAttribute('data-success'), 'true');
+        const progressBar = dialog.locator('.qr-auth-success-bar');
+        assert.equal(await progressBar.getAttribute('data-confirmed'), null);
+        assert.equal(await image.count(), 0);
+        assert.equal(await countdown.count(), 0);
+        f.state.status = 'finishing_login';
         await dialog.getByText('扫码成功 · 授权已接收', { exact: true }).waitFor();
         assert.equal(await dialog.getAttribute('data-success'), 'true');
+        assert.equal(await progressBar.getAttribute('data-confirmed'), 'true');
         await dialog.getByText('正在进入游戏', { exact: true }).waitFor();
         assert.equal(await image.count(), 0);
         assert.equal(await countdown.count(), 0);
