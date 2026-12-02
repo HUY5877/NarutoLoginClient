@@ -821,8 +821,10 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         await qrCard.getByText(clockError, { exact: true }).waitFor();
         await openDrawer(f.page);
         const logArea = executionLog(f.page);
-        await logArea.getByText(clockError, { exact: true }).waitFor();
-        assert.equal(await logArea.getByText('错误', { exact: true }).count(), 1);
+        const errorBody = logArea.getByText(clockError, { exact: true });
+        await errorBody.waitFor();
+        assert.equal(await logArea.getByText(/^(错误|ERROR)$/).count(), 0);
+        assert.ok(await errorBody.evaluate(el => el.classList.contains('text-rose-500')));
         assert.equal(callsToLogin(f.state.calls).filter(call => call.method === 'POST').length, 1);
         assert.equal(callsToLogin(f.state.calls).filter(call => call.path.endsWith('/qr')).length, 0);
         const loginCalls = callsToLogin(f.state.calls).length;

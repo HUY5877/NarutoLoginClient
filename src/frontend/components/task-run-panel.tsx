@@ -4,7 +4,7 @@ import { isRunTerminal, type TaskRunView } from '@/lib/task-run';
 import { useBottomLogLoader } from '@/hooks/use-bottom-log-loader';
 import './task-run-panel.css';
 
-const levelLabels = { INFO: '信息', WARNING: '注意', ERROR: '错误' };
+const messageColors = { INFO: '', WARNING: 'text-amber-600', ERROR: 'text-rose-500' };
 const timeLabel = (value: string) => new Date(value).toLocaleTimeString('zh-CN', { hour12: false });
 
 function emptyLogMessage(view: TaskRunView | null) {
@@ -39,8 +39,7 @@ export function TaskRunPanel({ view, retry }: { view: TaskRunView | null; retry:
       className="task-run-panel task-run-panel-optimized max-h-80 overflow-y-auto rounded-lg border p-4 text-xs leading-7 sm:p-6">
       {view?.logs.map(log => <div key={log.id} className="mb-1.5 flex items-start gap-2 font-mono">
         <time dateTime={log.time} className="shrink-0 tabular-nums text-muted-foreground/70">{timeLabel(log.time)}</time>
-        <span className={`shrink-0 ${log.level === 'ERROR' ? 'text-rose-500' : log.level === 'WARNING' ? 'text-amber-600' : 'text-muted-foreground'}`}>{levelLabels[log.level]}</span>
-        <span className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{log.message}</span>
+        <span className={`min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${messageColors[log.level]}`}>{log.message}</span>
       </div>)}
       {error ? (
         <p className="flex flex-wrap items-center justify-between gap-2 text-destructive">

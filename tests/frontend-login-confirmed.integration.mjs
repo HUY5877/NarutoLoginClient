@@ -221,17 +221,31 @@ test('QR authorization confirmation and queue expiry', { skip: skip || false, ti
           const details = drawer.getByRole('tabpanel', { name: '实时终端日志', exact: true });
           const summary = workbenchStatus(f.page);
           await summary.filter({ hasText: /^日常任务已初步完成$/ }).waitFor();
-          f.state.logs.push({ id: '1-0', time: new Date().toISOString(), level: 'INFO', message: '秘境探险首次完成。' });
+          const time = new Date().toISOString();
+          f.state.logs.push(
+            { id: '1-0', time, level: 'INFO', message: '秘境探险首次完成。' },
+            { id: '2-0', time, level: 'WARNING', message: '秘境扫荡等待重试。' },
+          );
           const log = details.getByRole('log', { name: '任务执行日志', exact: true });
-          await log.getByText('秘境探险首次完成。', { exact: true }).waitFor();
+          const info = log.getByText('秘境探险首次完成。', { exact: true });
+          const warning = log.getByText('秘境扫荡等待重试。', { exact: true });
+          await info.waitFor();
+          await warning.waitFor();
           const error = `后续秘境扫荡已${status === 'failed' ? '失败' : '中断'}，原始异常记录保留。`;
-          f.state.logs.push({ id: '2-0', time: new Date().toISOString(), level: 'ERROR', message: error });
+          f.state.logs.push({ id: '3-0', time: new Date().toISOString(), level: 'ERROR', message: error });
           f.state.status = status;
           f.state.errorCode = status === 'failed' ? 'daily_failed' : undefined;
           await summary.filter({ hasText: /^任务已完成$/ }).waitFor();
           await workbench(f.page).getByText(/^日常任务已完成；后续秘境扫荡已停止/).waitFor();
-          await log.getByText(error, { exact: true }).waitFor();
-          assert.equal(await log.getByText('错误', { exact: true }).count(), 1);
+          const errorBody = log.getByText(error, { exact: true });
+          await errorBody.waitFor();
+          assert.equal(await log.getByText(/^(信息|注意|错误|INFO|WARNING|ERROR)$/).count(), 0);
+          assert.ok(await warning.evaluate(el => el.classList.contains('text-amber-600')));
+          assert.ok(await errorBody.evaluate(el => el.classList.contains('text-rose-500')));
+          const color = el => getComputedStyle(el).color;
+          const infoColor = await info.evaluate(color);
+          assert.equal(infoColor, await log.evaluate(color));
+          assert.equal(new Set([infoColor, await warning.evaluate(color), await errorBody.evaluate(color)]).size, 3);
           await closeDrawer(f.page);
           await f.page.getByRole('button', { name: '修改配置', exact: true }).click();
           assert.equal(await f.page.getByRole('button', { name: '秘境探险', exact: true }).isEnabled(), true);
