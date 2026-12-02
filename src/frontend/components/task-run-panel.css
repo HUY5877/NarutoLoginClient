@@ -1,0 +1,5 @@
+@reference "../styles.css";
+
+.task-drawer .task-sheet-body .task-run-panel.task-run-panel-optimized {
+  @apply bg-background/60;
+}

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { isRunTerminal, type TaskRunView } from '@/lib/task-run';
 import { useBottomLogLoader } from '@/hooks/use-bottom-log-loader';
+import './task-run-panel.css';
 
 const levelLabels = { INFO: '信息', WARNING: '注意', ERROR: '错误' };
 const timeLabel = (value: string) => new Date(value).toLocaleTimeString('zh-CN', { hour12: false });
@@ -35,10 +36,10 @@ export function TaskRunPanel({ view, retry }: { view: TaskRunView | null; retry:
         const area = event.currentTarget;
         following.current = area.scrollHeight - area.scrollTop - area.clientHeight < 48;
       }}
-      className="task-run-panel max-h-80 overflow-y-auto rounded-lg border p-4 text-xs leading-6 sm:p-5">
-      {view?.logs.map(log => <div key={log.id} className="not-first:mt-1 flex items-start gap-2 font-mono">
-        <time dateTime={log.time} className="shrink-0 tabular-nums text-muted-foreground/80">{timeLabel(log.time)}</time>
-        <span className={`shrink-0 ${log.level === 'ERROR' ? 'text-[#d7928b]' : log.level === 'WARNING' ? 'text-[#d5b67c]' : 'text-muted-foreground'}`}>{levelLabels[log.level]}</span>
+      className="task-run-panel task-run-panel-optimized max-h-80 overflow-y-auto rounded-lg border p-4 text-xs leading-7 sm:p-6">
+      {view?.logs.map(log => <div key={log.id} className="mb-1.5 flex items-start gap-2 font-mono">
+        <time dateTime={log.time} className="shrink-0 tabular-nums text-muted-foreground/70">{timeLabel(log.time)}</time>
+        <span className={`shrink-0 ${log.level === 'ERROR' ? 'text-rose-500' : log.level === 'WARNING' ? 'text-amber-600' : 'text-muted-foreground'}`}>{levelLabels[log.level]}</span>
         <span className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{log.message}</span>
       </div>)}
       {error ? (
