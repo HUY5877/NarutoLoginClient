@@ -608,6 +608,28 @@ test('hyrz 单次获取内部等到二维码就绪，不向调用方返回准备
   assert.equal(reads, 2);
 });
 
+test('已受理的申请只取码一次即可度过存储抖动，不重复提交或刷新', async t => {
+  const deps = dependencies();
+  let creates = 0, refreshes = 0, checks = 0, reads = 0;
+  deps.events.create = async () => { creates++; return task as never; };
+  deps.events.refresh = async () => { refreshes++; return task as never; };
+  deps.mcpBindings!.assertRobotBoundUser = async owner => { assert.equal(owner, userId); checks++; };
+  deps.storage.read = async id => {
+    assert.equal(id, taskId);
+    if (++reads === 1) throw new ApiError(503, 'fixture-private');
+    return Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  };
+  deps.storage.signUrl = async () => 'https://fixture.example/ready.png';
+  const base = await fixture(t, deps);
+  const accepted = await call(base, 'request_qrcode', { userId, requestId, loginType: 'ios_wechat' });
+  assert.equal(accepted.status, 'running');
+  const result = await call(base, 'get_qrcode_status', { userId, taskId: accepted.taskId });
+  assert.equal(result.status, 'success');
+  assert.equal(result.taskId, taskId);
+  assert.equal(result.url, 'https://fixture.example/ready.png');
+  assert.deepEqual({ creates, refreshes, checks, reads }, { creates: 1, refreshes: 0, checks: 3, reads: 2 });
+});
+
 test('hyrz 两分钟未出码返回MCP超时错误，工具声明不再包含running结果', async t => {
   const deps = dependencies();
   let observed!: () => void;

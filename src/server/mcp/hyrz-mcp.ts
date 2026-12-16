@@ -103,7 +103,7 @@ export function createHyrzMcpHandler(config: Config, dependencies: McpDependenci
         }),
       }),
       get_qrcode_status: createTool({
-        id: 'get_qrcode_status', description: '获取该网站用户自己的二维码。每次申请只需调用一次；工具内部等待图片就绪，最多2分钟。就绪返回 success 与短期阿里云 OSS URL；2分钟未出码返回 QR_TIMEOUT 错误，失败/过期/已扫码立即返回 error。不返回准备中状态，不需要调用方轮询。success 只代表二维码就绪。',
+        id: 'get_qrcode_status', description: '获取该网站用户自己的二维码。每次申请只需调用一次；工具内部最多等待2分钟，短暂的读取故障由本次调用处理。就绪返回 success 与短期阿里云 OSS URL。持续无法查询返回 QR_RESULT_UNAVAILABLE，2分钟未出码返回 QR_TIMEOUT，失败、过期或已扫码立即返回 error。不返回准备中状态，不需要调用方轮询。success 只代表二维码就绪。',
         inputSchema: z.object({ userId: uuid, taskId: uuid }).strict(),
         outputSchema: z.object({ status: z.literal('success'), taskId: z.string(), url: z.string(), expiresAt: z.string() }).or(failure),
         execute: async input => safely(async () => {

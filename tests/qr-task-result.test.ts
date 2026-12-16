@@ -366,6 +366,164 @@ for (const phase of ['auth', 'initial', 'read', 'recheck', 'sign', 'record'] as 
   });
 }
 
+test('取码偶发存储故障不会提前返回，恢复后同一次等待仍可拿到新图', async t => {
+  const f = waitingFixture(t);
+  let checks = 0, reads = 0, signs = 0, settled = false;
+  f.storage.read = async () => {
+    reads++;
+    if (reads === 1) throw new ApiError(503, 'private storage diagnostic');
+    return reads === 2 ? null : png;
+  };
+  f.storage.signUrl = async () => { signs++; return signedUrl; };
+  const result = f.service.wait(userId, taskId, async () => { checks++; });
+  void result.then(() => { settled = true; });
+  await flushPendingWork();
+  assert.equal(settled, false);
+  t.mock.timers.tick(1000);
+  await flushPendingWork();
+  assert.equal(settled, false);
+  t.mock.timers.tick(1000);
+  await flushPendingWork();
+  assert.equal(settled, true);
+  assert.deepEqual(await result, { status: 'success', taskId, url: signedUrl,
+    expiresAt: '2026-11-06T01:01:02.000Z' });
+  assert.deepEqual({ checks, reads, signs }, { checks: 3, reads: 3, signs: 1 });
+});
+
+for (const [failureAt, code] of [[1, 'REDIS_UNAVAILABLE'], [2, 'LOGIN_EVENTS_UNAVAILABLE'], [3, 'TASK_STATE_UNAVAILABLE']] as const) {
+  test(`取码第 ${failureAt} 次实时校验中断后重新核验，已扫码时丢弃旧链接`, async t => {
+    const f = waitingFixture(t);
+    let checks = 0, loads = 0, reads = 0, signs = 0;
+    const load = f.events.getForUser;
+    f.events.getForUser = async (...args) => {
+      if (++loads === failureAt) throw new ApiError(503, 'private detail', code);
+      return load(...args);
+    };
+    f.storage.read = async () => { reads++; return png; };
+    f.storage.signUrl = async () => { signs++; return signedUrl; };
+    const result = f.service.wait(userId, taskId, async () => { checks++; });
+    await flushPendingWork();
+    f.task.scanCaptured = true;
+    t.mock.timers.tick(1000);
+    await flushPendingWork();
+    const value = await result;
+    assert.equal(value.status === 'error' && value.code, 'QR_UNAVAILABLE');
+    assert.equal(checks, 2);
+    assert.equal(reads, Number(failureAt > 1));
+    assert.equal(signs, Number(failureAt > 2));
+    assert.doesNotMatch(JSON.stringify(value), /Signature=|private/);
+  });
+}
+
+test('第九秒查图失败，绑定服务恢复后重新核验，原任务就绪时只签一次', async t => {
+  const f = waitingFixture(t);
+  const since = Date.now();
+  const attempts: number[] = [];
+  const logs: string[] = [];
+  t.mock.method(console, 'warn', (value: string) => logs.push(value));
+  t.mock.method(console, 'info', (value: string) => logs.push(value));
+  let signs = 0, reads = 0;
+  f.storage.read = async () => {
+    if (++reads === 1) {
+      await new Promise<void>(resolve => setTimeout(resolve, 9000));
+      throw new ApiError(503, 'Signature=private');
+    }
+    return Date.now() - since >= 30_000 ? png : null;
+  };
+  f.storage.signUrl = async () => { signs++; return signedUrl; };
+  const result = f.service.wait(userId, taskId, async () => {
+    attempts.push(Date.now() - since);
+    if (attempts.length === 2 || attempts.length === 3) {
+      throw new ApiError(503, 'private database detail', 'MCP_QQ_BINDING_UNAVAILABLE');
+    }
+  });
+  await flushPendingWork();
+  for (let i = 0; i < 30; i++) {
+    t.mock.timers.tick(1000);
+    await flushPendingWork();
+  }
+  assert.equal((await result).status, 'success');
+  assert.deepEqual(attempts.slice(0, 5), [0, 10_000, 12_000, 16_000, 17_000]);
+  assert.equal(reads, attempts.length - 2);
+  assert.equal(signs, 1);
+  assert.deepEqual(logs.map(line => JSON.parse(line).event), ['hyrz.qr_read_interrupted', 'hyrz.qr_read_resumed']);
+  for (const privateValue of [taskId, userId, 'Signature', 'private', signedUrl]) {
+    assert.ok(!logs.join('').includes(privateValue));
+  }
+});
+
+test('实时状态缺失后只核对原任务，恢复后才读图，全程不重放队列', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = liveFixture();
+  const get = f.tasks.getForUser;
+  let checks = 0, first = true;
+  f.tasks.getForUser = async (...args) => {
+    if (first) { first = false; throw new ApiError(404, 'private Redis diagnostic'); }
+    return get(...args);
+  };
+  const waiting = f.service().wait(userId, taskId, async () => { checks++; });
+  await flushPendingWork();
+  assert.equal(f.counts().imageReads, 0);
+  t.mock.timers.tick(1000);
+  await flushPendingWork();
+  assert.equal((await waiting).status, 'success');
+  assert.equal(checks, 2);
+  assert.deepEqual(f.counts(), { reads: 3, imageReads: 1, signs: 1 });
+});
+
+test('临时故障后账号解绑立即停止，不能用旧的身份核验继续取图', async t => {
+  const f = waitingFixture(t);
+  let checks = 0, reads = 0;
+  f.storage.read = async () => { reads++; throw new ApiError(503, 'OSS temporarily unavailable'); };
+  const result = f.service.wait(userId, taskId, async () => {
+    if (++checks === 2) throw new ApiError(403, '未绑定。', 'MCP_QQ_NOT_BOUND');
+  });
+  await flushPendingWork();
+  const rejected = assert.rejects(result, { status: 403, code: 'MCP_QQ_NOT_BOUND' });
+  t.mock.timers.tick(1000);
+  await rejected;
+  assert.deepEqual({ checks, reads }, { checks: 2, reads: 1 });
+});
+
+test('临时故障持续时降低查询频率，共用两分钟截止时间且不误报未出码', async t => {
+  const f = waitingFixture(t);
+  let reads = 0, settled = false;
+  f.storage.read = async () => { reads++; throw new ApiError(503, 'Signature=private'); };
+  const pending = f.service.wait(userId, taskId);
+  void pending.then(() => { settled = true; });
+  await flushPendingWork();
+  for (let i = 1; i < 120; i++) {
+    t.mock.timers.tick(1000);
+    await flushPendingWork();
+  }
+  assert.equal(settled, false);
+  assert.ok(reads > 5 && reads < 30, '故障期间必须退避');
+  const count = reads;
+  t.mock.timers.tick(1000);
+  const result = await pending;
+  assert.equal(result.status === 'error' && result.code, 'QR_RESULT_UNAVAILABLE');
+  assert.doesNotMatch(JSON.stringify(result), /Signature=|private/);
+  t.mock.timers.tick(120_000);
+  await flushPendingWork();
+  assert.equal(reads, count);
+});
+
+test('任务数据异常或签名配置不正确不等待重试，不能泄露底层信息', async t => {
+  const f = waitingFixture(t);
+  let checks = 0;
+  const guard = async () => { checks++; };
+  const load = f.events.getForUser;
+  f.events.getForUser = async () => { throw new ApiError(502, 'private invalid record'); };
+  const invalid = await f.service.wait(userId, taskId, guard);
+  f.events.getForUser = load;
+  f.storage.signUrl = async () => { throw new ApiError(503, 'Signature=private'); };
+  const failed = await f.service.wait(userId, taskId, guard);
+  assert.equal(invalid.status, 'error');
+  assert.equal(failed.status, 'error');
+  assert.doesNotMatch(JSON.stringify([invalid, failed]), /Signature=|private/);
+  assert.equal(checks, 2);
+});
+
 test('终止错误立即结束等待，不再重试或泄露依赖异常', async t => {
   const f = waitingFixture(t);
   let checks = 0, reads = 0;
