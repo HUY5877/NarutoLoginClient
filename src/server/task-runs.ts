@@ -116,7 +116,8 @@ function parseRun(raw: unknown, taskId: string, now?: number): TaskRun | null {
     ...(value.actionTotal !== undefined ? { actionTotal: value.actionTotal as number } : {}),
     ...(value.logSource !== undefined ? { logSource: value.logSource as TaskRun['logSource'] } : {}),
     ...(value.logCursor !== undefined ? { logCursor: value.logCursor as string } : {}),
-    ...(value.errorCode !== undefined ? { errorCode: publicTaskErrorCode(value.errorCode as string) } : {}) };
+    ...(value.cancelledAt && status === 'interrupted' ? { errorCode: 'user_cancelled' }
+      : value.errorCode !== undefined ? { errorCode: publicTaskErrorCode(value.errorCode as string) } : {}) };
 }
 function parseLog(id: string, fields: unknown): TaskLog | null {
   if (!Array.isArray(fields) || fields.length > 20 || fields.length % 2 !== 0) return null;
@@ -253,7 +254,8 @@ export class TaskRunService {
     // Older failed reservations may never have reached Redis. They are a
     // confirmed failure, unlike time-expired rows which may still be executing.
     const finishedAt = event.finishedAt ?? event.createdAt;
-    return { taskId: event.id, status: 'failed', updatedAt: finishedAt, startedAt: null, finishedAt };
+    return { taskId: event.id, updatedAt: finishedAt, startedAt: null, finishedAt,
+      ...(event.cancelled ? { status: 'interrupted', errorCode: 'user_cancelled' } : { status: 'failed' }) };
   }
   private async callRedis(script: string, keys: string[], args: string[]): Promise<unknown> {
     if (!this.config.redisUrl) throw new ApiError(503, 'Redis 未配置，请先配置 REDIS_URL。', 'REDIS_NOT_CONFIGURED');

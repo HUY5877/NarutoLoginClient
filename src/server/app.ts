@@ -3,6 +3,7 @@ import { performance } from 'node:perf_hooks';
 import express, { type CookieOptions, type ErrorRequestHandler, type Request } from 'express';
 import type { AuthService, User } from './auth.js';
 import type { PgAuthStore } from './database.js';
+import { registerFeedbackRoutes, type FeedbackStore } from './feedback.js';
 import type { Config } from './config.js';
 import type { ObjectReader } from './storage.js';
 import { ApiError } from './errors.js';
@@ -22,11 +23,12 @@ import type { McpQqBindingService } from './mcp/mcp-qq-bindings.js';
 import { createHyrzMcpHandler } from './mcp/hyrz-mcp.js';
 
 export interface Dependencies {
-  events: Pick<LoginEventService, 'create' | 'getForUser' | 'getActive' | 'recordStatus'> & Partial<Pick<LoginEventService, 'refresh'>>;
+  events: Pick<LoginEventService, 'create' | 'getForUser' | 'getActive' | 'recordStatus'> & Partial<Pick<LoginEventService, 'refresh' | 'cancel'>>;
   auth: Pick<AuthService, 'register' | 'login' | 'getUser' | 'listApplications' | 'reviewApplication'>;
   storage: ObjectReader;
   runs?: Pick<TaskRunService, 'getLatest' | 'getEvents' | 'getHistory'>;
   achievements?: Pick<PgAuthStore, 'countGameRequests'>;
+  feedback?: FeedbackStore;
   admin?: Pick<AdminService, 'listUsers' | 'getUser' | 'createUser' | 'updateUser' | 'deleteUser' | 'dailyTasks' | 'dailyTaskRuns' | 'dailyTaskFailureDetails' | 'dailyTaskLogs' | 'interruptDailyTask' | 'monthlyStats'>;
   qqCaptures?: Pick<QqCaptureService, 'upload' | 'list'> & Partial<Pick<QqCaptureService, 'initialize'>>;
   qqAuthorizations?: Pick<QqAuthorizationService, 'upload' | 'list' | 'get' | 'delete'> & Partial<Pick<QqAuthorizationService, 'isConfigured'>>;
@@ -55,11 +57,12 @@ function cookieOptions(req: Request): CookieOptions {
 function logPath(req: Request): string {
   const path = req.originalUrl.split('?')[0].replace(/\/[0-9a-f-]{36}(?=\/|$)/gi, '/:id');
   // Unknown paths can contain arbitrary user input; never include them in diagnostics.
-  return /^\/api\/(?:health|achievements|auth\/(?:me|login|register|logout)|qq-captures|qq-authorizations(?:\/:id)?|login-sessions(?:\/(?:active|:id)(?:\/(?:refresh|qr))?)?|task-runs\/(?:latest|history|:id\/events)|admin\/(?:users(?:\/:id)?|monthly-stats|daily-tasks(?:\/runs|\/:id\/(?:failure-details|logs|interrupt))?|registration-applications(?:\/:id\/review)?))$/.test(path)
+  if (/^\/api\/(?:admin\/feedback(?:\/:id\/review)?|feedback(?:\/:id\/images\/[1-3])?)$/.test(path)) return path;
+  return /^\/api\/(?:health|achievements|auth\/(?:me|login|register|logout)|qq-captures|qq-authorizations(?:\/:id)?|login-sessions(?:\/(?:active|:id)(?:\/(?:refresh|qr|cancel))?)?|task-runs\/(?:latest|history|:id\/events)|admin\/(?:users(?:\/:id)?|monthly-stats|daily-tasks(?:\/runs|\/:id\/(?:failure-details|logs|interrupt))?|registration-applications(?:\/:id\/review)?))$/.test(path)
     ? path : '/api/unknown';
 }
 
-export function createApp(config: Config, { events, auth, storage, runs, achievements, admin, qqAuthorizations, qqCaptures, qqBindings, modelChannels, mcpBindings, now = Date.now }: Dependencies) {
+export function createApp(config: Config, { events, auth, storage, runs, achievements, feedback, admin, qqAuthorizations, qqCaptures, qqBindings, modelChannels, mcpBindings, now = Date.now }: Dependencies) {
   const app = express();
   const cookieName = config.sessionCookieName ?? 'naruto_session';
   app.disable('x-powered-by');
@@ -90,6 +93,8 @@ export function createApp(config: Config, { events, auth, storage, runs, achieve
   const modelChannelJson = express.json({ limit: '24kb' });
   const captureJson = express.json({ limit: '64kb', verify: (_req, _res, buffer) => validateQqJson(buffer) });
   app.use((req, res, next) => {
+    // Read the larger feedback body only after verifying the origin and website session.
+    if (req.method === 'POST' && /^\/api\/feedback\/?$/i.test(req.path)) return next();
     const captureUpload = req.method === 'POST' && /^\/api\/qq-captures\/?$/i.test(req.path);
     const authorizationUpload = config.appEnv === 'test' && req.method === 'POST' && /^\/api\/qq-authorizations\/?$/i.test(req.path);
     const modelChannelWrite = ['PUT', 'POST'].includes(req.method) && /^\/api\/admin\/model-channels\/[^/]+(?:\/test)?\/?$/i.test(req.path);
@@ -153,7 +158,7 @@ export function createApp(config: Config, { events, auth, storage, runs, achieve
     res.json(confirming ? await mcpBindings.confirm(user.id, req.body.token) : await mcpBindings.preview(req.body.token));
   });
 
-  app.use('/api/qq-binding', async (req, res, next) => {
+  app.use(['/api/qq-binding', '/api/feedback'], async (req, res, next) => {
     const user = await auth.getUser(sessionToken(req, cookieName));
     if (!user) throw new ApiError(401, '请先登录账号。', 'AUTH_REQUIRED');
     res.locals.user = user; next();
@@ -231,6 +236,7 @@ export function createApp(config: Config, { events, auth, storage, runs, achieve
     res.locals.user = user;
     next();
   });
+  registerFeedbackRoutes(app, feedback);
   app.get('/api/admin/registration-applications', async (req, res) => {
     res.json(await auth.listApplications(res.locals.user as User, req.query.status));
   });
@@ -327,6 +333,10 @@ export function createApp(config: Config, { events, auth, storage, runs, achieve
     const user = res.locals.user as User;
     const session = await events.getActive(user.id);
     res.json({ session, showGetButton: session === null });
+  });
+  app.post('/api/login-sessions/:id/cancel', async (req, res) => {
+    if (!events.cancel) throw new ApiError(503, '取消申请服务尚未配置。', 'CANCEL_UNAVAILABLE');
+    res.json(await events.cancel(sessionId(req), (res.locals.user as User).id));
   });
   app.post('/api/login-sessions/:id/refresh', async (req, res) => {
     if (!events.refresh) throw new ApiError(503, '二维码刷新服务尚未配置。');

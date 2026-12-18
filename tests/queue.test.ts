@@ -14,6 +14,29 @@ const task: Submission = { id: '123e4567-e89b-42d3-a456-426614174000',
 const stored = { id: task.id, userId: task.userId, status: 'queued', createdAt: task.createdAt, expiresAt: task.expiresAt,
   simulation: true, tokenHash: createHash('sha256').update(task.accessToken).digest('hex') };
 
+test('取消期限按最初申请时间计算，原子校验归属和状态，只清理对应任务的索引与刷新命令', async () => {
+  let result = 1;
+  const deadline = now + 600_000;
+  const service = new TaskService(config, () => driver({ eval: async (script, options) => {
+    assert.deepEqual(options.keys, [`${config.redisQueueKey}:runs:${task.id}`,
+      `${config.redisQueueKey}:users:${task.userId}:active`, `${config.redisQueueKey}:refresh:${task.id}`]);
+    assert.deepEqual(options.arguments, [task.id, task.userId, task.createdAt,
+      new Date(deadline - 1).toISOString(), new Date(deadline).toISOString()]);
+    assert.match(script, /run.userId ~= ARGV\[2\]/);
+    assert.match(script, /ARGV\[4\] >= ARGV\[5\]/);
+    assert.match(script, /if owner == ARGV\[1\] then redis.call\('DEL', KEYS\[2\]\)/);
+    assert.match(script, /KEEPTTL/);
+    return result;
+  }}), () => deadline - 1);
+  await service.cancel(task);
+  result = 2;
+  await service.cancel(task);
+  for (const [value, code] of [[-1, 'TASK_RUN_NOT_FOUND'], [-2, 'TASK_NOT_RUNNING'], [-3, 'CANCEL_WINDOW_EXPIRED']] as const) {
+    result = value;
+    await assert.rejects(service.cancel(task), { code });
+  }
+});
+
 test('新提交仅写队列、会话和锁，不再创建或追加 Redis 日志', async () => {
   const service = new TaskService(config, () => driver({ eval: async (script, options) => {
     assert.doesNotMatch(script, /XADD|XTRIM|MAXLEN|日志/);

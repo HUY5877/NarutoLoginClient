@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { Config } from '../config.js';
 import type { Dependencies } from '../app.js';
 import { ApiError } from '../errors.js';
-import { QrTaskResultService } from './qr-task-result.js';
+import { cancelledApplication, QrTaskResultService } from './qr-task-result.js';
 import { createHyrzSkillResources, HYRZ_SKILL_URI } from './skills.js';
 import { logBackend } from '../logging.js';
 import { loginTypes } from '../../shared/login-types.js';
@@ -60,7 +60,7 @@ export function createHyrzMcpHandler(config: Config, dependencies: McpDependenci
         }),
       }),
       qq_to_userid: createTool({
-        id: 'qq_to_userid', description: '查询数字 QQ 号已绑定的有效网站用户 userId，不创建用户。后续二维码工具使用这个 userId；未绑定时停止申请，提示先登录网站生成绑定码，并用当前 QQ 向本机器人发送绑定命令。',
+        id: 'qq_to_userid', description: '查询数字 QQ 号已绑定的有效网站用户 userId，不创建用户。后续二维码和取消申请工具使用这个 userId。未绑定时停止操作，提示先登录网站生成绑定码，并用当前 QQ 向本机器人发送绑定命令。',
         inputSchema: z.object({ qq }).strict(),
         outputSchema: z.object({ qq: z.string(), userId: z.string() }).or(failure),
         execute: async input => safely(() => bindings().resolveRobot(input.qq)),
@@ -77,11 +77,25 @@ export function createHyrzMcpHandler(config: Config, dependencies: McpDependenci
           if (!options) throw new ApiError(400, '任务设置格式不正确。', 'INVALID_USER_OPTIONS');
           if (input.loginType === 'android_qq' || input.loginType === 'ios_qq') await dependencies.qqCaptures?.initialize?.();
           const task = await dependencies.events.create(userId, input.requestId.toLowerCase(), options, input.loginType);
+          const cancelled = cancelledApplication(task);
+          if (cancelled) return cancelled;
           if (task.status === 'failed' || task.status === 'expired' || task.runStatus && ['failed', 'interrupted', 'expired', 'completed'].includes(task.runStatus)) {
             return { status: 'error' as const, taskId: task.id, code: 'QR_REQUEST_ENDED', message: '这次申请已结束。重新申请时请使用新的 requestId。' };
           }
           return { status: 'running' as const, taskId: task.id, loginType: task.loginType ?? input.loginType,
             userOptions: task.userOptions ?? options, expiresAt: task.expiresAt };
+        }),
+      }),
+      cancel_application: createTool({
+        id: 'cancel_application', description: '仅在本人明确要求取消时，使用已核验的 userId 和原 taskId 取消日常任务或决斗场周胜。仅限提交申请后 10 分钟内尚未结束的任务。返回 interrupted 表示申请已取消，模拟器由执行端异步关闭。取消后停止取码，不自动重新申请。',
+        inputSchema: z.object({ userId: uuid, taskId: uuid }).strict(),
+        outputSchema: z.object({ status: z.literal('interrupted'), taskId: uuid }).or(failure),
+        execute: async input => safely(async () => {
+          const userId = input.userId.toLowerCase();
+          await bindings().assertRobotBoundUser(userId);
+          if (!dependencies.events.cancel) throw new ApiError(503, '取消申请服务尚未配置。', 'CANCEL_UNAVAILABLE');
+          const { taskId, status } = await dependencies.events.cancel(input.taskId.toLowerCase(), userId);
+          return { taskId, status };
         }),
       }),
       refresh_qrcode: createTool({
@@ -93,6 +107,8 @@ export function createHyrzMcpHandler(config: Config, dependencies: McpDependenci
           await bindings().assertRobotBoundUser(userId);
           if (!dependencies.events.refresh) throw new ApiError(503, '二维码刷新服务尚未配置。', 'QR_REFRESH_UNAVAILABLE');
           const task = await dependencies.events.refresh(input.taskId.toLowerCase(), userId);
+          const cancelled = cancelledApplication(task);
+          if (cancelled) return cancelled;
           if (task.loginAuthorized || task.scanCaptured || task.runStatus && ['finishing_login', 'running_daily', 'completed'].includes(task.runStatus)) {
             throw new ApiError(409, '扫码已完成，无需刷新二维码。', 'QR_UNAVAILABLE');
           }
@@ -113,7 +129,7 @@ export function createHyrzMcpHandler(config: Config, dependencies: McpDependenci
       }),
     };
     server = new MCPServer({ id: 'hyrz', name: 'hyrz', version: '1.0.0', legacy: 'stateless', tools,
-      description: '忍者日常 QQ 号绑定与登录二维码申请。',
+      description: '忍者日常 QQ 号绑定、游戏扫码与取消申请。',
       resources: createHyrzSkillResources(config.hyrzPublicUrl),
       instructions: `使用本服务前，先列出 hyrz 的 MCP 资源，读取 ${HYRZ_SKILL_URI}，并遵循其中的业务流程和身份授权要求。`,
       toolResult: { modelOutput: false, transform: ({ output, result }) => {

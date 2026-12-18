@@ -150,6 +150,63 @@ test('administrator menu, scan history and user CRUD', { skip: skip || false, ti
     }
 
 
+    await run('意见反馈在手机上提交图文，管理员审核后本人能看到结果', async () => {
+      const items = [];
+      const picture = path.join(root, 'public/icons/ink-leaf.png');
+      const button = (page, name) => page.getByRole('button', { name, exact: true });
+      function mockFeedback(page) {
+        return page.route('**/api/**feedback**', async route => {
+          const request = route.request();
+          const url = new URL(request.url());
+          if (url.pathname.includes('/images/')) return route.fulfill({ path: picture });
+          if (request.method() === 'GET') {
+            const status = url.searchParams.get('status');
+            return route.fulfill({ json: { items: items.filter(item => status === 'all' || item.status === status), hasMore: false } });
+          }
+          const input = request.postDataJSON();
+          if (url.pathname === '/api/feedback') {
+            assert.equal(input.content, '希望优化移动端');
+            assert.equal(input.images.length, 1);
+            assert.match(input.images[0], /^data:image\/jpeg;base64,\/9j/);
+            items.push({ id: task.id, username: user.username, content: input.content, status: 'pending',
+              imageCount: 1, createdAt: task.requestedAt, reviewedAt: null });
+            return route.fulfill({ status: 201, json: { id: task.id } });
+          }
+          assert.equal(url.pathname, `/api/admin/feedback/${task.id}/review`);
+          assert.equal(input.decision, 'accepted');
+          items[0].status = input.decision;
+          items[0].reviewedAt = task.completedAt;
+          return route.fulfill({ json: { status: input.decision } });
+        });
+      }
+      const mobile = await fixture(false, { width: 360, height: 740 }, true);
+      const reviewer = await fixture();
+      try {
+        const { page } = mobile;
+        await mockFeedback(page);
+        await mockFeedback(reviewer.page);
+        await button(page, '意见反馈').click();
+        assert.equal(await button(page, '提交反馈').isDisabled(), true);
+        await page.getByLabel('改进建议').fill(' 希望优化移动端 ');
+        await page.locator('input[type=file]').setInputFiles([picture, picture]);
+        await button(page, '移除图片 2').click();
+        await button(page, '提交反馈').click();
+        await page.getByText('待审核', { exact: true }).waitFor();
+        await button(page, '查看反馈图片 1').click();
+        await page.getByRole('dialog', { name: '图片预览' }).waitFor();
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog', { name: '图片预览' }).waitFor({ state: 'hidden' });
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        await reviewer.open('意见反馈审核');
+        await reviewer.page.getByText('希望优化移动端').waitFor();
+        await button(reviewer.page, '采纳').click();
+        await button(reviewer.page, '确认采纳').click();
+        await reviewer.page.getByText('反馈已采纳。').waitFor();
+        await button(page, '刷新反馈').click();
+        await page.getByText('已采纳', { exact: true }).waitFor();
+      } finally { await Promise.all([mobile.close(), reviewer.close()]); }
+    });
+
     await run('45 applications load once and local pages request only their runs, including revisits and refresh', async () => {
       const f = await fixture();
       try {

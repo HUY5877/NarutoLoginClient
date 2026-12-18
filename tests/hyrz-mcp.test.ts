@@ -19,7 +19,7 @@ const bindingCode = 'aB_12-CD34ef56Gh78ij90Kl';
 const config = loadConfig({ HYRZ_MCP_TOKEN: secret, HYRZ_PUBLIC_URL: 'https://site.example' });
 const task = { id: taskId, status: 'queued', simulation: true, createdAt: '2026-11-06T00:00:00.000Z',
   expiresAt: '2099-11-06T00:05:00.000Z', loginType: 'ios_wechat',
-  userOptions: { mainTask: 'daily', equipmentStamina: false, secretRealmMode: 'skip' } };
+  userOptions: { mainTask: 'daily', equipmentStamina: false, secretRealmMode: 'skip' } } as const;
 
 function dependencies() {
   return {
@@ -150,6 +150,8 @@ test('hyrz skill通过新旧MCP资源读取，正文来自服务端技能目录'
     assert.match(body.result.contents[0].text, /get_qrcode_status/);
     assert.match(body.result.contents[0].text, /refresh_qrcode\(\{userId,taskId\}\)/);
     assert.match(body.result.contents[0].text, /明确要求[^\n]*刷新[^\n]*本人/);
+    assert.match(body.result.contents[0].text, /cancel_application\(\{userId,taskId\}\)/);
+    assert.match(body.result.contents[0].text, /本人明确要求取消[^\n]*日常任务[^\n]*决斗场周胜[^\n]*10 分钟/);
     // 群聊本人扫码流程必须经远端资源下发，避免客户端读到旧的仅凭码绑定规则。
     assert.match(body.result.contents[0].text, /群聊或私聊[^\n]*明确[^\n]*扫码[^\n]*授权/);
     assert.match(body.result.contents[0].text, /MCP_QQ_NOT_BOUND[^\n]*网站[^\n]*绑定/);
@@ -162,7 +164,7 @@ test('hyrz skill通过新旧MCP资源读取，正文来自服务端技能目录'
   }
 });
 
-test('hyrz skill在初始化中仅提示先读资源，提供六个业务工具', async t => {
+test('hyrz skill在初始化中仅提示先读资源，提供七个业务工具', async t => {
   const base = await fixture(t);
   const initialized = await payload(await rpc(base, 'initialize', { protocolVersion: '2025-11-25', capabilities: {},
     clientInfo: { name: 'skill-fixture', version: '1.0.0' } }, { 'MCP-Protocol-Version': '2025-11-25' }));
@@ -173,7 +175,7 @@ test('hyrz skill在初始化中仅提示先读资源，提供六个业务工具'
   assert(instructions.length <= 160, 'business workflow belongs in SKILL.md, not the server instructions');
   assert(initialized.result.capabilities.resources);
   const catalog = await payload(await rpc(base, 'tools/list'));
-  assert.equal(catalog.result.tools.length, 6, 'only the six business tools should be exposed');
+  assert.equal(catalog.result.tools.length, 7);
 });
 
 const siteInfoUri = 'hyrz://service/site-info';
@@ -287,14 +289,14 @@ test('客户端请求头中的短Token必须与服务端配置完全一致', asy
   }
 });
 
-test('hyrz 拒绝非允许来源且通过真实Mastra列出全部六个工具', async t => {
+test('hyrz 拒绝非允许来源且通过真实Mastra列出全部七个工具', async t => {
   const base = await fixture(t);
   assert.equal((await rpc(base, 'tools/list', {}, { Origin: 'https://untrusted.example' })).status, 403);
   const response = await rpc(base, 'tools/list');
   const body = await payload(response);
   assert.equal(response.status, 200, JSON.stringify(body));
   assert.deepEqual(body.result.tools.map((tool: { name: string }) => tool.name).sort(),
-    ['bind_qq', 'get_qrcode_status', 'qq_to_userid', 'refresh_qrcode', 'request_qrcode', 'unbind_qq']);
+    ['bind_qq', 'cancel_application', 'get_qrcode_status', 'qq_to_userid', 'refresh_qrcode', 'request_qrcode', 'unbind_qq']);
   const bindingTool = body.result.tools.find((tool: { name: string }) => tool.name === 'bind_qq');
   assert(JSON.stringify(bindingTool.outputSchema).includes('userId'));
   assert(!JSON.stringify(bindingTool.outputSchema).includes('bindingUrl'));
@@ -437,6 +439,69 @@ test('hyrz 申请保留幂等ID并报告已有任务的真实参数，不假称�
   assert.equal(submitted[0][0], userId);
   assert.equal(submitted[0][1], requestId);
   assert.equal(submitted[0][3], 'android_wechat');
+});
+
+test('取消申请在新旧协议均先验证本人绑定，只取消指定的原任务', async t => {
+  const deps = dependencies();
+  const owner = 'abcdef00-abcd-4bcd-abcd-abcdef123456';
+  const originalId = 'fedcba00-abcd-4bcd-abcd-fedcba123456';
+  const calls: string[][] = [];
+  deps.mcpBindings!.assertRobotBoundUser = async id => { calls.push(['bound', id]); };
+  deps.events.cancel = async (id, user) => {
+    calls.push(['cancel', id, user]);
+    return { taskId: id, status: 'interrupted', privateField: 'must-not-leak' };
+  };
+  const base = await fixture(t, deps);
+  for (const version of ['2026-07-28', '2025-11-25']) {
+    assert.deepEqual(await call(base, 'cancel_application', { userId: owner.toUpperCase(), taskId: originalId.toUpperCase() },
+      { 'MCP-Protocol-Version': version }), { taskId: originalId, status: 'interrupted' });
+  }
+  assert.deepEqual(calls, Array.from({ length: 2 }, () => [['bound', owner], ['cancel', originalId, owner]]).flat());
+});
+
+test('取消申请拒绝缺失或无效的ID、额外参数及停用账号', async t => {
+  const deps = dependencies();
+  let submitted = 0;
+  deps.events.cancel = async id => { submitted++; return { taskId: id, status: 'interrupted' }; };
+  const base = await fixture(t, deps);
+  for (const args of [{ userId }, { userId: 'invalid', taskId }, { userId, taskId: 'invalid' },
+    { userId, taskId, createdAt: task.createdAt }]) {
+    const body = await payload(await rpc(base, 'tools/call', { name: 'cancel_application', arguments: args }));
+    assert.equal(body.result.isError, true);
+  }
+  deps.mcpBindings!.assertRobotBoundUser = async () => { throw new ApiError(403, '账号已停用。', 'ACCOUNT_DISABLED'); };
+  assert.equal((await call(base, 'cancel_application', { userId, taskId })).code, 'ACCOUNT_DISABLED');
+  assert.equal(submitted, 0);
+});
+
+test('取消申请保留归属、期限和任务状态错误，服务异常时不误报成功', async t => {
+  const deps = dependencies();
+  const base = await fixture(t, deps);
+  assert.equal((await call(base, 'cancel_application', { userId, taskId })).code, 'CANCEL_UNAVAILABLE');
+  for (const [error, code] of [
+    [new ApiError(404, '申请不存在。', 'TASK_RUN_NOT_FOUND'), 'TASK_RUN_NOT_FOUND'],
+    [new ApiError(409, '申请已超过 10 分钟。', 'CANCEL_WINDOW_EXPIRED'), 'CANCEL_WINDOW_EXPIRED'],
+    [new ApiError(409, '任务已结束。', 'TASK_NOT_RUNNING'), 'TASK_NOT_RUNNING'],
+    [new Error('must-not-leak'), 'HYRZ_TOOL_FAILED'],
+  ] as const) {
+    deps.events.cancel = async () => { throw error; };
+    const body = await payload(await rpc(base, 'tools/call', { name: 'cancel_application', arguments: { userId, taskId } }));
+    assert.equal(body.result.isError, true);
+    const output = body.result.structuredContent ?? JSON.parse(body.result.content[0].text);
+    assert.equal((output.result ?? output).code, code);
+    assert(!JSON.stringify(body).includes('must-not-leak'));
+  }
+});
+
+test('申请已取消时，重放申请、刷新和取码均提示已取消', async t => {
+  const deps = dependencies();
+  const cancelled = async () => ({ ...task, status: 'failed', runStatus: 'interrupted', errorCode: 'user_cancelled' } as const);
+  deps.events.create = deps.events.refresh = deps.events.getForUser = cancelled;
+  const base = await fixture(t, deps);
+  for (const [name, args] of [['request_qrcode', { userId, requestId, loginType: 'ios_wechat' }],
+    ['refresh_qrcode', { userId, taskId }], ['get_qrcode_status', { userId, taskId }]] as const) {
+    assert.deepEqual(await call(base, name, args), { taskId, status: 'error', code: 'QR_REQUEST_CANCELLED', message: '本次申请已取消。' });
+  }
 });
 
 test('刷新工具在新旧协议复用原任务并规范化ID，不创建新申请或暴露旧图片', async t => {
@@ -672,7 +737,7 @@ test('数字QQ确认必须使用网站登录身份和明确确认，不依赖MCP
   assert.deepEqual(confirmed, [userId]);
 });
 
-test('真实MCP拒绝未绑定及只有其他机器人绑定的账号申请和取码，网站凭码绑定后才允许', async t => {
+test('真实MCP拒绝未绑定及只有其他机器人绑定的账号申请、取码和取消，网站凭码绑定后才允许', async t => {
   const requireServer = createRequire(new URL('../src/server/package.json', import.meta.url));
   const { PGlite } = requireServer('@electric-sql/pglite') as typeof import('../src/server/node_modules/@electric-sql/pglite/dist/index.js');
   const db = new PGlite();
@@ -691,6 +756,7 @@ test('真实MCP拒绝未绑定及只有其他机器人绑定的账号申请和�
   const bindingService = new McpQqBindingService(appConfig, { beforeInitialize: async () => {}, store, robotStore });
   const deps = dependencies(); let created = 0;
   deps.events.create = async () => { created++; return task as never; };
+  deps.events.cancel = async id => ({ taskId: id, status: 'interrupted' });
   deps.mcpBindings = bindingService;
   deps.storage.read = async () => Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   deps.storage.signUrl = async () => 'https://fixture-bucket.oss-cn-shanghai.aliyuncs.com/login/qr.png?fixture=signed';
@@ -707,6 +773,7 @@ test('真实MCP拒绝未绑定及只有其他机器人绑定的账号申请和�
     }
     assert.equal((await call(base, 'request_qrcode', { userId, requestId, loginType: 'ios_wechat' })).code, 'MCP_QQ_NOT_BOUND');
     assert.equal((await call(base, 'get_qrcode_status', { userId, taskId })).code, 'MCP_QQ_NOT_BOUND');
+    assert.equal((await call(base, 'cancel_application', { userId, taskId })).code, 'MCP_QQ_NOT_BOUND');
     assert.equal(created, 0, `other robot bound: ${legacyOnly}`);
   }
   const code = await bindingService.createChallenge(userId);
@@ -723,10 +790,13 @@ test('真实MCP拒绝未绑定及只有其他机器人绑定的账号申请和�
   assert.equal(ready.status, 'success');
   assert.equal(ready.url, 'https://fixture-bucket.oss-cn-shanghai.aliyuncs.com/login/qr.png?fixture=signed');
   assert(Date.parse(ready.expiresAt) <= Date.now() + 60000);
+  assert.deepEqual(await call(base, 'cancel_application', { userId: owner.userId, taskId: requested.taskId }),
+    { taskId, status: 'interrupted' });
   await call(base, 'unbind_qq', { userId: owner.userId });
   assert.equal((await call(base, 'qq_to_userid', { qq: '123456789' })).code, 'MCP_QQ_NOT_BOUND');
   assert.equal((await call(base, 'request_qrcode', { userId, requestId, loginType: 'ios_wechat' })).code, 'MCP_QQ_NOT_BOUND');
   assert.equal((await call(base, 'get_qrcode_status', { userId, taskId })).code, 'MCP_QQ_NOT_BOUND');
+  assert.equal((await call(base, 'cancel_application', { userId, taskId })).code, 'MCP_QQ_NOT_BOUND');
   assert.equal(created, 1);
 });
 

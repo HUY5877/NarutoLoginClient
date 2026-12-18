@@ -473,6 +473,9 @@ test('共享合并返回新对象，空记录保留已知数据，非失败状�
   assert.deepEqual(unchanged, task); assert.notEqual(unchanged, task);
   const run = { taskId: id, status: 'running_daily' as const, startedAt: '2026-10-09T00:01:00Z', finishedAt: null };
   const merged = adminTypes.withDailyTaskRun(task, run);
+  const cancelled = adminTypes.withDailyTaskRun(task, { ...run, status: 'interrupted', errorCode: 'user_cancelled' });
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(cancelled.errorMessage, undefined);
   assert.equal(merged.status, 'running_daily'); assert.equal(merged.scannedAt, task.scannedAt);
   assert.equal(Object.hasOwn(merged, 'errorCode'), false); assert.equal(Object.hasOwn(merged, 'errorMessage'), false);
   assert.equal(task.errorMessage, '旧错误');

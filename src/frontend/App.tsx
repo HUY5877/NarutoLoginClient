@@ -6,6 +6,7 @@ import {
   ChevronDown,
   CircleAlert,
   CircleHelp,
+  CircleStop,
   Clock3,
   LogIn,
   LogOut,
@@ -22,6 +23,7 @@ import { AuthDialog } from '@/components/auth-dialog';
 import { RobotBindingMenu } from '@/components/robot-binding-menu';
 import { McpBindingDialog } from '@/components/mcp-binding-dialog';
 import { AdminMenu } from '@/components/admin-menu';
+import { FeedbackEntry } from '@/components/feedback-dialog';
 import { QuoteTicker, SceneEffects, VillageBackdrop } from '@/components/village-scene';
 import { MobileVillageHero } from '@/components/mobile-village-hero';
 import { MobileTaskSheet } from '@/components/mobile-task-sheet';
@@ -30,6 +32,7 @@ import { SiteEnvironmentBadge } from '@/components/site-environment-badge';
 import { SiteAchievement } from '@/components/site-achievement';
 import { MainTaskSwitch } from '@/components/main-task-switch';
 import { QrAuthorizationDialog } from '@/components/qr-authorization-dialog';
+import { CancelApplication } from '@/components/cancel-application';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -152,6 +155,9 @@ export default function App() {
     statusLabel,
     startLogin,
     refreshQr,
+    canCancel,
+    cancelApplication,
+    finishCancellation,
     retryQuery,
     handleQrError,
     acceptedRevision,
@@ -193,6 +199,7 @@ export default function App() {
   const progressInput = { phase, session, qrReady: phase === 'qr_ready' && Boolean(qrUrl), view: taskRun, awaitingSubmission };
   const visibleRun = selectProgressRun(progressInput);
   const currentRun = visibleRun.run;
+  const cancelled = currentRun?.errorCode === 'user_cancelled' || (!awaitingSubmission && session?.errorCode === 'user_cancelled');
   const initialDailyCompletion = deriveDailyCompletion(currentRun, visibleRun.task?.userOptions);
   const authorizedRun = hasGameAuthorization(currentRun) && (session?.id === currentRun?.taskId
     || !session && phase === 'idle' && ['finishing_login', 'running_daily'].includes(currentRun?.status ?? ''));
@@ -208,10 +215,10 @@ export default function App() {
   const canEditShownOptions = canEditUserOptions && !restoringAuthorizedRun;
   const displayedLoginType = restoringAuthorizedRun ? parseLoginType(visibleRun.task?.loginType) ?? DEFAULT_LOGIN_TYPE : loginType;
   const scanApp = loginScanApp(displayedLoginType);
-  const ready = progressInput.qrReady && !scanComplete;
+  const ready = progressInput.qrReady && !scanComplete && !cancelled;
   const qrPending = pending && !scanComplete;
   const progress = deriveTaskProgress({ ...progressInput, qrReady: ready, mainTask });
-  const ended = !pending && !canRetryQuery && (
+  const ended = cancelled || !pending && !canRetryQuery && (
     terminalRun || (!authorizedRun && (phase === 'expired' || phase === 'failed'))
   );
   const canStart = showGetButton && taskRun.restored && !pending && !canRetryQuery
@@ -221,23 +228,35 @@ export default function App() {
   const resultTask = progress.taskId ? session ?? visibleRun.task : null;
   const recordTask = progress.taskId === visibleRun.task?.id ? visibleRun.task
     : progress.taskId === session?.id ? session : null;
-  const resultTone = initialDailyCompletion ? 'partial' : progress.tone;
+  const resultTone = cancelled ? 'cancelled' : initialDailyCompletion ? 'partial' : progress.tone;
   const resultExpired = currentRun?.status === 'expired' || (!currentRun && phase === 'expired');
-  const ResultIcon = resultTone === 'success' ? Check : resultExpired ? TimerOff : CircleAlert;
+  const ResultIcon = cancelled ? CircleStop : resultTone === 'success' ? Check : resultExpired ? TimerOff : CircleAlert;
   const secretRealmTitle = secretRealmChoices.find(choice => choice.value === displayedUserOptions.secretRealmMode)!.title;
   const settingsPreview = [
     isArenaWeekly ? '决斗场周胜' : '日常任务', loginTypeLabels[displayedLoginType],
     ...(isArenaWeekly ? [] : [displayedUserOptions.equipmentStamina ? '已开启自动刷取装备' : '已停止自动刷取装备', secretRealmTitle]),
   ].join(' · ');
   useEffect(() => {
-    if (session && currentRun?.taskId === session.id && hasGameAuthorization(currentRun)) {
+    if (session && currentRun?.taskId === session.id && currentRun.errorCode === 'user_cancelled') {
+      finishCancellation(session.id);
+    } else if (session && currentRun?.taskId === session.id && hasGameAuthorization(currentRun)) {
       confirmLogin(session.id, isRunTerminal(currentRun.status));
     }
-  }, [session?.id, currentRun?.taskId, currentRun?.status, currentRun?.authorizedAt, currentRun?.startedAt, confirmLogin]);
+  }, [session?.id, currentRun?.taskId, currentRun?.status, currentRun?.errorCode, currentRun?.authorizedAt,
+    currentRun?.startedAt, confirmLogin, finishCancellation]);
   const lockedSettings = Boolean(auth.user && !ended && !canEditShownOptions);
   const canOpenQr = Boolean(ready || canRefresh);
 
   const showFormBehindQr = qrDialogOpen && qrFromNewRequest;
+  const cancelAction = canCancel && session && progress.taskId === session.id && !terminalRun && !ended && (
+    <CancelApplication key={session.id} taskName={isArenaWeekly ? '决斗场周胜' : '日常任务'}
+      onConfirm={async signal => {
+        await cancelApplication(session.id, signal);
+        if (signal.aborted) return;
+        setQrDialogOpen(false);
+        taskRun.retry();
+      }} />
+  );
 
   return (
     <div className="login-shell min-h-svh text-foreground" data-main-task={mainTask} data-running={lockedSettings}>
@@ -253,6 +272,8 @@ export default function App() {
               aria-label="打开任务记录" title="打开任务记录" onClick={() => setMobileDetailsOpen(true)}>
               <ListChecks aria-hidden="true" /><span>任务记录</span>
             </Button>
+            <FeedbackEntry key={auth.user?.id ?? 'visitor'} disabled={auth.loading || auth.busy}
+              onLogin={auth.user ? undefined : openLogin} onAccessLost={auth.handleUnauthorized} />
             <LoginHelp />
           </div>
           <div className="village-account">
@@ -513,6 +534,7 @@ export default function App() {
                 <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                 {!showFormBehindQr && session?.loginStartedAt ? villageCopy.refreshLimit : villageCopy.timeLimit}
               </p>}
+              {!qrDialogOpen && cancelAction}
               <MobileTaskSheet open={mobileDetailsOpen} onOpenChange={setMobileDetailsOpen} triggerRef={detailsButton}
                 logCount={visibleRun.logs.length} history={showLogs => (
                   <TaskRecordList key={auth.user?.id ?? 'visitor'} userId={auth.user?.id ?? null}
@@ -528,6 +550,7 @@ export default function App() {
       <QuoteTicker quotes={villageCopy.ticker} />
       <SceneEffects />
       <QrAuthorizationDialog open={qrDialogOpen} onOpenChange={setQrDialogOpen}
+        cancelAction={cancelAction}
         phase={phase} progress={progress} session={session} qrUrl={ready ? qrUrl : null}
         channelLabel={loginTypeLabels[displayedLoginType]} scanApp={scanApp}
         remainingSeconds={remainingSeconds} countdown={countdown} authorized={authorizationComplete}

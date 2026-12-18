@@ -66,6 +66,19 @@ test('失败、中断、过期、已扫码和已授权任务都不能返回二�
   }
 });
 
+test('签名期间本人取消申请时，等待立即结束且不返回签名链接', async () => {
+  const f = fixture();
+  f.storage.signUrl = async () => {
+    f.task.status = 'failed';
+    f.task.runStatus = 'interrupted';
+    f.task.errorCode = 'user_cancelled';
+    return signedUrl;
+  };
+  assert.deepEqual(await f.service().wait(userId, taskId), {
+    taskId, status: 'error', code: 'QR_REQUEST_CANCELLED', message: '本次申请已取消。',
+  });
+});
+
 test('刷新中不读取旧图片，到期或不足一秒时不签发链接', async () => {
   const f = fixture(); f.task.refreshRequestId = 'refresh';
   f.storage.read = async () => { assert.fail('refresh must not read old image'); };
@@ -191,6 +204,7 @@ function liveFixture() {
     getActive: async () => assert.fail('strict reads must not recover'),
     getLatestForUser: async () => assert.fail('strict reads must not replay'),
     markDispatched: async () => assert.fail('strict reads must not dispatch'),
+    markCancelled: async () => assert.fail('strict reads must not cancel'),
   };
   const tasks = { enqueue: async () => assert.fail('strict reads must not enqueue'),
     getForUser: async (id: string, owner: string, requested?: LoginEvent) => {

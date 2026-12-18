@@ -11,6 +11,12 @@ export type QrTaskResult =
 
 type FinishedQrTaskResult = Exclude<QrTaskResult, { status: 'running' }>;
 
+export function cancelledApplication(task: Task) {
+  if (task.errorCode === 'user_cancelled') {
+    return { status: 'error' as const, taskId: task.id, code: 'QR_REQUEST_CANCELLED', message: '本次申请已取消。' };
+  }
+}
+
 const QR_WAIT_TIMEOUT_MS = 120_000;
 const MAX_BACKOFF_MS = 8_000;
 type Phase = 'binding' | 'initial' | 'image' | 'recheck' | 'record' | 'sign' | 'final';
@@ -97,6 +103,8 @@ export class QrTaskResultService {
   }
 
   private unavailable(task: Task, taskId: string): QrTaskResult | undefined {
+    const cancelled = cancelledApplication(task);
+    if (cancelled) return cancelled;
     if (task.status === 'failed' || task.runStatus === 'failed' || task.runStatus === 'interrupted') {
       return this.error(taskId, 'QR_FAILED', '本次二维码生成失败或任务已中断，请重新申请。');
     }

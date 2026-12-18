@@ -75,6 +75,13 @@ export function deriveTaskProgress(input: ProgressInput) {
   const [submission, qr, script] = steps;
   submission.state = 'completed';
   const scriptStarted = Boolean(run?.startedAt) || run?.status === 'running_daily';
+  if (session?.errorCode === 'user_cancelled' || run?.errorCode === 'user_cancelled') {
+    const scanned = hasGameAuthorization(run) || hasCapturedScan(input);
+    qr.state = scanned ? 'completed' : 'pending';
+    qr.description = scanned ? '已扫码' : '已停止等待扫码';
+    script.description = '本次申请已取消';
+    return { steps, summary: '申请已取消', tone, hint: '再次运行需要重新扫码。', taskId: task.id, mainTask };
+  }
   const initialCompletion = deriveDailyCompletion(run, view.task?.userOptions);
   if (hasGameAuthorization(run) && run) {
     qr.state = 'completed';

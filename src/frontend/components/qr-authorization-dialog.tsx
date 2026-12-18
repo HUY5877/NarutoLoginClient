@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { Check, CircleAlert, LoaderCircle, RefreshCw, ScanLine, TimerOff, X, Zap } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { Dialog, DialogClose, DialogDescription, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog';
@@ -26,6 +26,7 @@ interface QrAuthorizationDialogProps {
   pendingLabel: string;
   onImageError: () => void;
   onRefresh?: () => void;
+  cancelAction?: ReactNode;
   onRetry?: () => void;
   onViewProgress?: () => void;
   retryLabel?: string;
@@ -37,7 +38,7 @@ interface QrAuthorizationDialogProps {
 export function QrAuthorizationDialog({
   open, onOpenChange, phase, progress, session, qrUrl, channelLabel, scanApp, remainingSeconds, countdown,
   authorized, scanCaptured, ended, pendingLabel, onImageError, onRefresh, onRetry, onViewProgress, retryLabel, retrying,
-  error, returnFocus,
+  error, returnFocus, cancelAction,
 }: QrAuthorizationDialogProps) {
   const opener = useRef<HTMLElement | null>(null);
   const openingProgress = useRef(false);
@@ -46,7 +47,7 @@ export function QrAuthorizationDialog({
   const ready = phase === 'qr_ready' && qrUrl && remainingSeconds > 0 && !ended && !scanned;
   const failed = ended ? progress.tone === 'danger' : !scanned && (phase === 'failed' || phase === 'expired');
   const stage = failed ? 'failed' : ended ? 'result' : scanned ? 'scanned' : queryFailed ? 'retry' : ready ? 'ready' : 'pending';
-  const success = !failed && (authorized || scanCaptured && !ended);
+  const success = !failed && (!ended || progress.tone === 'success') && (authorized || scanCaptured && !ended);
   const awaitingGame = success && !authorized;
   const status = queryFailed ? '申请状态暂时无法确认' : stage === 'pending' ? pendingLabel : progress.summary;
   const hint = ready ? villageCopy.scanHint : queryFailed ? error || progress.hint
@@ -123,6 +124,7 @@ export function QrAuthorizationDialog({
             }}>{villageCopy.viewProgress}</button>}
             <DialogClose className="qr-auth-primary"><Zap aria-hidden="true" />{success ? '进入任务台' : '关闭'}</DialogClose>
           </footer>
+          {cancelAction}
         </DialogPrimitive.Content>
       </DialogPortal>
     </Dialog>

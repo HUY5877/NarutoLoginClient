@@ -119,6 +119,7 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
         else if (url.pathname === '/api/login-sessions/active') body = await state.active(request);
         else if (url.pathname === '/api/login-sessions' && request.method() === 'POST') body = await state.submit(request);
         else if (url.pathname === `/api/login-sessions/${sessionId}/refresh`) body = await state.refresh(request);
+        else if (url.pathname === `/api/login-sessions/${sessionId}/cancel`) body = await state.cancel(request);
         else if (url.pathname === `/api/login-sessions/${sessionId}`) body = await state.detail(request);
         else if (url.pathname === `/api/login-sessions/${sessionId}/qr`) {
           if (state.afterQr) await state.afterQr();
@@ -142,6 +143,72 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
       return { context, page, state, async open() { await page.goto(origin, { waitUntil: 'networkidle' }); await page.getByRole('tablist', { name: '主任务' }).waitFor(); },
         async close() { await context.close(); assert.deepEqual(state.errors, []); } };
     }
+
+    await run('取消申请在扫码窗口和任务台可用，取消后允许重新配置，满十分钟隐藏', async () => {
+      for (const [mainTask, status, width] of [['daily', 'queued', 1280], ['arena_weekly', 'running_daily', 375]]) {
+        const f = await fixture({ viewport: { width, height: 750 } });
+        try {
+          let cancelled = false;
+          const task = { ...session(status === 'queued' ? 'queued' : 'qr_ready', Date.now() + 600000),
+            userOptions: { mainTask, equipmentStamina: true, secretRealmMode: 'all' } };
+          const snapshot = () => ({ taskId: task.id, updatedAt: task.createdAt,
+            startedAt: status === 'queued' ? null : task.createdAt,
+            finishedAt: cancelled ? new Date().toISOString() : null,
+            status: cancelled ? 'interrupted' : status, ...(cancelled ? { errorCode: 'user_cancelled' } : {}) });
+          f.state.submit = f.state.detail = () => task;
+          f.state.events = () => ({ task, run: snapshot(), logs: [], nextCursor: '0-0', hasMore: false, truncated: false });
+          f.state.cancel = request => {
+            assert.equal(request.method(), 'POST');
+            cancelled = true;
+            return { taskId: task.id, status: 'interrupted' };
+          };
+          if (status === 'running_daily') f.state.latest = () => ({ task, run: snapshot() });
+          await f.open();
+          if (status === 'queued') await generate(f.page).click();
+          const cancel = f.page.getByRole('button', { name: '取消申请', exact: true });
+          await cancel.click();
+          const dialog = f.page.getByRole('alertdialog');
+          await dialog.getByText(mainTask === 'daily' ? /日常任务/ : /决斗场周胜/).waitFor();
+          await dialog.getByRole('button', { name: '保留申请' }).click();
+          assert.equal(cancelled, false);
+          await cancel.click();
+          await dialog.getByRole('button', { name: '确认取消' }).click();
+          await f.page.getByRole('heading', { name: '申请已取消' }).waitFor();
+          await f.page.getByRole('button', { name: '再次运行' }).waitFor();
+          assert.equal(await cancel.isVisible(), false);
+          assert.equal(f.state.calls.filter(c => c.path.endsWith('/cancel')).length, 1);
+          cancelled = false;
+          task.createdAt = new Date(Date.now() - 600000).toISOString();
+          f.state.latest = () => ({ task, run: snapshot() });
+          await f.page.reload({ waitUntil: 'networkidle' });
+          await f.page.getByLabel('本次任务配置').waitFor();
+          assert.equal(await cancel.isVisible(), false);
+        } finally { await f.close(); }
+      }
+    });
+
+    await run('其他入口取消申请后，网页撤下已显示的二维码并恢复再次运行', async () => {
+      const f = await fixture();
+      try {
+        let cancelled = false;
+        const task = session();
+        f.state.submit = () => task;
+        f.state.events = () => ({ task, run: { taskId: task.id, updatedAt: task.createdAt, startedAt: null,
+          finishedAt: cancelled ? new Date().toISOString() : null, status: cancelled ? 'interrupted' : 'waiting_scan',
+          ...(cancelled ? { errorCode: 'user_cancelled' } : {}) },
+          logs: [], nextCursor: '0-0', hasMore: false, truncated: false });
+        await f.open();
+        await generate(f.page).click();
+        const qr = qrDialog(f.page).getByRole('img');
+        await qr.waitFor();
+        cancelled = true;
+        await qrDialog(f.page).getByText('申请已取消', { exact: true }).waitFor();
+        assert.equal(await qr.isVisible(), false);
+        await closeQrDialog(f.page);
+        await f.page.getByRole('button', { name: '再次运行' }).waitFor();
+        assert.equal(f.state.calls.some(c => c.path.endsWith('/cancel')), false);
+      } finally { await f.close(); }
+    });
 
     await run('channel and secret realm menus keep page scrolling, background and layout stable on desktop and touch screens', async () => {
       for (const width of [1280, 390]) {

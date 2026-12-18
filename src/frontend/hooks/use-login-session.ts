@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { loginFailure } from '../../shared/task-errors';
+import { CANCELLATION_WINDOW_MS } from '../../shared/cancellation';
 import { DEFAULT_USER_OPTIONS, mainTasks, parseUserOptions, secretRealmModes, type MainTask, type SecretRealmMode, type UserOptions } from '../../shared/user-options';
 import { DEFAULT_LOGIN_TYPE, parseLoginType, type LoginType } from '../../shared/login-types';
 import { expireLoginSession } from '../lib/login-expiry';
@@ -271,7 +272,7 @@ export function useLoginSession(userId: string | null, onUnauthorized: () => voi
 
       while (active()) {
         current = accept(current);
-        if (current.loginAuthorized) {
+        if (current.loginAuthorized && current.status !== 'failed') {
           confirmedTaskRef.current = current.id;
           setConfirmedTaskId(current.id);
           setPhase('login_confirmed');
@@ -420,7 +421,7 @@ export function useLoginSession(userId: string | null, onUnauthorized: () => voi
       ...(snapshot?.errorCode ? loginFailure(snapshot.errorCode) : {}) };
     sessionRef.current = value;
     setSession(value);
-    setPhase(authorized ? 'login_confirmed' : value.status);
+    setPhase(authorized && value.errorCode !== 'user_cancelled' ? 'login_confirmed' : value.status);
     if (authorized) { confirmedTaskRef.current = value.id; setConfirmedTaskId(value.id); }
     setError(isRunTerminal(status) && snapshot?.errorCode ? loginFailure(snapshot.errorCode).error : '');
     updateAvailability(isRunTerminal(status));
@@ -487,8 +488,37 @@ export function useLoginSession(userId: string | null, onUnauthorized: () => voi
     setPhase('query_failed');
     setError('二维码图片加载失败，请重试查询。');
   }
+  const finishCancellation = useCallback((taskId: string) => {
+    const current = sessionRef.current;
+    if (!userId || current?.id !== taskId) return;
+    generationRef.current += 1;
+    controllerRef.current?.abort();
+    runningRef.current = false;
+    replaceQr(null);
+    const ended: Session = { ...current, status: 'failed', runStatus: 'interrupted', ...loginFailure('user_cancelled') };
+    sessionRef.current = ended;
+    setSession(ended);
+    setPhase('failed');
+    setRetrying(false);
+    setError('');
+    setPendingUntil(null);
+    updateAvailability(true);
+  }, [userId, replaceQr, updateAvailability]);
+  async function cancelApplication(taskId: string, signal: AbortSignal) {
+    try {
+      const response = await request(`/api/login-sessions/${encodeURIComponent(taskId)}/cancel`, signal, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+      const result = await response.json();
+      if (result.taskId !== taskId || result.status !== 'interrupted') throw new RequestError('取消结果尚未确认，请重试。');
+      if (!signal.aborted) finishCancellation(taskId);
+    } catch (caught) {
+      if (caught instanceof RequestError && caught.status === 401) unauthorizedRef.current();
+      throw caught;
+    }
+  }
   const confirmLogin = useCallback((taskId: string, finished = false) => {
-    if (!userId || sessionRef.current?.id !== taskId) return;
+    if (!userId || sessionRef.current?.id !== taskId || sessionRef.current.errorCode === 'user_cancelled') return;
     updateAvailability(finished);
     if (confirmedTaskRef.current === taskId) return;
     confirmedTaskRef.current = taskId;
@@ -513,7 +543,8 @@ export function useLoginSession(userId: string | null, onUnauthorized: () => voi
         const response = await request(`/api/login-sessions/${encodeURIComponent(session.id)}`, controller.signal);
         const next = await response.json() as Session;
         if (controller.signal.aborted || !validSession(next) || next.id !== session.id) return;
-        if (next.loginAuthorized) confirmLogin(next.id);
+        if (next.errorCode === 'user_cancelled') finishCancellation(next.id);
+        else if (next.loginAuthorized) confirmLogin(next.id);
         else if (next.scanCaptured && isLive(next)) { sessionRef.current = next; setSession(next); replaceQr(null); }
         else if (!isLive(next)) {
           // The active endpoint intentionally omits ended tasks. Retain the
@@ -526,7 +557,7 @@ export function useLoginSession(userId: string | null, onUnauthorized: () => voi
       finally { checking = false; }
     }, 2000);
     return () => { controller.abort(); clearInterval(timer); };
-  }, [userId, ownerId, phase, session, confirmLogin, run, replaceQr]);
+  }, [userId, ownerId, phase, session, confirmLogin, finishCancellation, run, replaceQr]);
   const currentOwner = Boolean(userId && ownerId === userId);
   const visiblePhase = currentOwner ? phase : 'idle';
   const visibleSession = currentOwner ? session : null;
@@ -544,6 +575,9 @@ export function useLoginSession(userId: string | null, onUnauthorized: () => voi
     remainingSeconds, countdown, isError: ['failed', 'expired', 'query_failed'].includes(visiblePhase),
     statusLabel: pending && visibleSession?.refreshRequestId ? '正在刷新二维码，请稍候' : statusLabels[visiblePhase], startLogin, confirmLogin,
     refreshQr: () => run('refresh'),
+    canCancel: visibleSession && !showGetButton && !['failed', 'expired'].includes(visibleSession.status)
+      && now < Date.parse(visibleSession.createdAt) + CANCELLATION_WINDOW_MS,
+    cancelApplication, finishCancellation,
     userOptions: currentOwner || !userId ? userOptions : DEFAULT_USER_OPTIONS, canEditUserOptions,
     setMainTask: (mainTask: MainTask) => {
       if ((!userId || canEditUserOptions) && !runningRef.current && mainTasks.includes(mainTask)) {

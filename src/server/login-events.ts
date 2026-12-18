@@ -12,7 +12,7 @@ import { DEFAULT_LOGIN_TYPE, type LoginType } from '../shared/login-types.js';
 
 interface Options {
   store?: LoginEventStore;
-  tasks: Pick<TaskService, 'enqueue' | 'getForUser'> & Partial<Pick<TaskService, 'getActive' | 'requestRefresh'>>;
+  tasks: Pick<TaskService, 'enqueue' | 'getForUser'> & Partial<Pick<TaskService, 'getActive' | 'requestRefresh' | 'cancel'>>;
   now?: () => number;
 }
 
@@ -42,11 +42,13 @@ export class LoginEventService {
     const status = event.status === 'failed' ? 'failed' : Date.parse(event.expiresAt) <= this.now() ? 'expired' : event.status;
     return { id: event.id, status, createdAt: event.createdAt, expiresAt: event.expiresAt, simulation: true,
       userOptions: { ...event.userOptions }, loginType: event.loginType ?? DEFAULT_LOGIN_TYPE,
-      ...(status === 'failed' ? loginFailure(undefined) : {}) };
+      ...(event.cancelled ? { runStatus: 'interrupted' as const, ...loginFailure('user_cancelled') }
+        : status === 'failed' ? loginFailure(undefined) : {}) };
   }
 
   private async resume(event: LoginEvent, previousTaskIds: readonly string[] = []): Promise<Task> {
     const task = this.publicTask(event);
+    if (event.cancelled) return task;
     if (task.status === 'expired' && !event.dispatchedAt) {
       // The worker may have claimed the Redis outbox while PostgreSQL's
       // dispatched acknowledgement was unavailable. Recover that live lease
@@ -84,7 +86,11 @@ export class LoginEventService {
       let current = await this.options.tasks.getForUser(event.id, event.userId, event);
       if (!current.runStatus && !current.loginAuthorized && current.status !== 'failed'
         && Date.parse(current.expiresAt) <= this.now()) current = { ...current, status: 'expired' };
-      await this.database(store => store.updateStatus(event.id, event.userId, current.status, new Date(this.now()), current.expiresAt));
+      if (current.errorCode === 'user_cancelled') {
+        await this.database(store => store.markCancelled(event.id, event.userId, new Date(this.now())));
+      } else {
+        await this.database(store => store.updateStatus(event.id, event.userId, current.status, new Date(this.now()), current.expiresAt));
+      }
       if (current.status === 'failed') {
         const { error: _error, errorCode, ...publicFields } = current;
         return { ...publicFields, userOptions: task.userOptions, loginType: task.loginType, ...loginFailure(errorCode) };
@@ -174,6 +180,7 @@ export class LoginEventService {
   async getForUser(id: string, userId: string, options: { requireLive?: boolean } = {}): Promise<Task> {
     const event = await this.database(store => store.getEvent(id, userId));
     if (!event) throw new ApiError(404, '登录申请不存在或不属于当前账号。');
+    if (event.cancelled) return this.publicTask(event);
     if (options.requireLive) {
       // Signed QR results require Redis's current scan/refresh/version state.
       // Never dispatch or substitute the website's durable recovery summary.
@@ -198,8 +205,22 @@ export class LoginEventService {
     await this.database(store => store.updateStatus(id, userId, status, new Date(this.now())));
   }
 
+  async cancel(id: string, userId: string) {
+    // Never resume or dispatch work as a side effect of a cancellation.
+    const event = await this.database(store => store.getEvent(id, userId));
+    if (!event) throw new ApiError(404, '申请不存在或不属于当前账号。', 'TASK_RUN_NOT_FOUND');
+    if (!event.cancelled) {
+      if (!this.options.tasks.cancel) throw new ApiError(503, '取消申请服务尚未配置。', 'CANCEL_UNAVAILABLE');
+      await this.options.tasks.cancel(event);
+      // Redis is authoritative. A later session read can repair a missed acknowledgement.
+      await this.database(store => store.markCancelled(event.id, userId, new Date(this.now()))).catch(() => {});
+    }
+    return { taskId: event.id, status: 'interrupted' as const };
+  }
+
   async refresh(id: string, userId: string): Promise<Task> {
-    await this.getForUser(id, userId);
+    const task = await this.getForUser(id, userId);
+    if (task.errorCode === 'user_cancelled') return task;
     if (!this.options.tasks.requestRefresh) throw new ApiError(503, '二维码刷新服务尚未配置。');
     return this.options.tasks.requestRefresh(id, userId);
   }

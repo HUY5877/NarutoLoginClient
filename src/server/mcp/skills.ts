@@ -27,7 +27,7 @@ export function createHyrzSkillResources(publicUrl?: string): MCPServerResources
   const text = readFileSync(file, 'utf8');
   return {
     listResources: async () => [{ uri: HYRZ_SKILL_URI, name: 'hyrz-service',
-      description: '火影忍者项目的 QQ 绑定、二维码和任务操作规范，使用业务工具前先阅读。', mimeType: 'text/markdown' },
+      description: '火影忍者项目的 QQ 绑定、二维码和取消申请等任务操作规范，使用业务工具前先阅读。', mimeType: 'text/markdown' },
     { uri: HYRZ_SITE_INFO_URI, name: 'hyrz-site-info',
       description: '当前 MCP 服务对应的网站地址；向用户提供绑定入口前读取，不猜测或复用其他连接的网址。', mimeType: 'application/json' }],
     getResourceContent: async ({ uri, extra }) => {

@@ -6,6 +6,7 @@ import { parseUserOptions, type MainTask, type UserOptions } from '../shared/use
 import { DEFAULT_LOGIN_TYPE, parseLoginType, type LoginType } from '../shared/login-types.js';
 import type { Status, Submission } from './queue.js';
 import type { ManagedUser, MonthlySort, MonthlyUserStats, UserStatusFilter } from '../shared/admin.js';
+import type { FeedbackDecision, FeedbackItem, FeedbackPage, FeedbackStatus } from '../shared/feedback.js';
 
 export interface PublicUser { id: string; username: string; isAdmin: boolean }
 export type ApplicationStatus = 'pending' | 'approved' | 'rejected';
@@ -70,6 +71,7 @@ const managedUser = (row: ManagedUserRow): ManagedUser => ({
 });
 
 export interface LoginEvent extends Submission {
+  cancelled?: boolean;
   requestId: string;
   status: Status;
   dispatchedAt: string | null;
@@ -84,6 +86,7 @@ export interface LoginEventStore {
   getLatestForUser(userId: string): Promise<LoginEvent | null>;
   getRecentForUser?(userId: string, since: Date | null, limit?: number): Promise<LoginEvent[]>;
   markDispatched(id: string, userId: string, now: Date): Promise<void>;
+  markCancelled(id: string, userId: string, now: Date): Promise<void>;
   updateStatus(id: string, userId: string, status: Status, now: Date, expiresAt?: string): Promise<void>;
 }
 
@@ -112,7 +115,7 @@ type LoginEventRow = Omit<LoginEvent, 'createdAt' | 'expiresAt' | 'dispatchedAt'
   userOptions: unknown;
 };
 
-const eventColumns = `id, user_id AS "userId", request_id AS "requestId", status,
+const eventColumns = `id, user_id AS "userId", request_id AS "requestId", status, cancelled,
   access_token AS "accessToken", created_at AS "createdAt", expires_at AS "expiresAt",
   dispatched_at AS "dispatchedAt", finished_at AS "finishedAt", user_options AS "userOptions", login_type AS "loginType"`;
 const expireEvents = `UPDATE naruto_login.login_events SET status = 'expired', finished_at = $2
@@ -126,6 +129,7 @@ function loginEvent(row: LoginEventRow): LoginEvent {
   const iso = (value: Timestamp) => new Date(value).toISOString();
   return {
     id: row.id, userId: row.userId, requestId: row.requestId, status: row.status,
+    ...(row.cancelled ? { cancelled: true } : {}),
     accessToken: row.accessToken, createdAt: iso(row.createdAt), expiresAt: iso(row.expiresAt),
     dispatchedAt: row.dispatchedAt === null ? null : iso(row.dispatchedAt),
     finishedAt: row.finishedAt === null ? null : iso(row.finishedAt),
@@ -170,6 +174,19 @@ CREATE UNIQUE INDEX IF NOT EXISTS naruto_login_registration_applications_pending
   ON naruto_login.registration_applications (user_id) WHERE status = 'pending';
 CREATE INDEX IF NOT EXISTS naruto_login_registration_applications_status_created_idx
   ON naruto_login.registration_applications (status, created_at DESC);
+CREATE TABLE IF NOT EXISTS naruto_login.feedback (
+  id uuid PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES naruto_login.users(id) ON DELETE CASCADE,
+  content text NOT NULL,
+  images bytea[] NOT NULL,
+  image_count smallint GENERATED ALWAYS AS (cardinality(images)) STORED,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  reviewed_at timestamptz,
+  reviewed_by uuid REFERENCES naruto_login.users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS feedback_user_created_idx ON naruto_login.feedback (user_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS feedback_status_created_idx ON naruto_login.feedback (status, created_at DESC, id DESC);
 CREATE TABLE IF NOT EXISTS naruto_login.login_events (
   id uuid PRIMARY KEY,
   user_id uuid NOT NULL REFERENCES naruto_login.users(id) ON DELETE CASCADE,
@@ -184,6 +201,7 @@ CREATE TABLE IF NOT EXISTS naruto_login.login_events (
   CONSTRAINT naruto_login_login_events_user_request_key UNIQUE (user_id, request_id)
 );
 ALTER TABLE naruto_login.login_events ADD COLUMN IF NOT EXISTS user_options jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE naruto_login.login_events ADD COLUMN IF NOT EXISTS cancelled boolean NOT NULL DEFAULT false;
 ALTER TABLE naruto_login.login_events ADD COLUMN IF NOT EXISTS login_type text NOT NULL DEFAULT 'android_qq'
   CHECK (login_type IN ('android_qq', 'ios_qq', 'android_wechat', 'ios_wechat'));
 CREATE UNIQUE INDEX IF NOT EXISTS naruto_login_login_events_active_user_idx
@@ -314,6 +332,49 @@ export class PgAuthStore implements AuthStore, LoginEventStore, AdminStore {
       [userId],
     ));
     return result.rows[0] ?? null;
+  }
+
+  async createFeedback(userId: string, content: string, images: string[]) {
+    await this.initialize();
+    const id = randomUUID();
+    await this.pool.query(`INSERT INTO naruto_login.feedback (id, user_id, content, images)
+      VALUES ($1, $2, $3, ARRAY(SELECT decode(image, 'base64') FROM unnest($4::text[]) AS image))`,
+    [id, userId, content, images]);
+    return { id };
+  }
+
+  async listFeedback(ownerId: string | null, status: FeedbackStatus | null, page: number): Promise<FeedbackPage> {
+    await this.initialize();
+    const size = 10;
+    // Keep image bytes out of the list response. Only the reviewer or the author can fetch a picture.
+    const result = await this.pool.query<FeedbackItem>(`SELECT f.id, u.username, f.content, f.image_count AS "imageCount",
+      f.status, f.created_at AS "createdAt", f.reviewed_at AS "reviewedAt"
+      FROM naruto_login.feedback f JOIN naruto_login.users u ON u.id = f.user_id
+      WHERE ($1::uuid IS NULL OR f.user_id = $1) AND ($2::text IS NULL OR f.status = $2)
+      ORDER BY f.created_at DESC, f.id DESC LIMIT $3 OFFSET $4`, [ownerId, status, size + 1, (page - 1) * size]);
+    const items = result.rows.slice(0, size).map(row => ({ ...row,
+      createdAt: new Date(row.createdAt).toISOString(), reviewedAt: row.reviewedAt && new Date(row.reviewedAt).toISOString(),
+    }));
+    return { items, hasMore: result.rows.length > size };
+  }
+
+  async getFeedbackImage(userId: string, id: string, position: number): Promise<Buffer | null> {
+    await this.initialize();
+    const result = await this.pool.query<{ image: Buffer }>(`SELECT images[$3] AS image FROM naruto_login.feedback
+      WHERE id = $2 AND (user_id = $1 OR EXISTS (
+        SELECT 1 FROM naruto_login.users WHERE id = $1 AND is_admin AND NOT is_invalid))`, [userId, id, position]);
+    const image = result.rows[0]?.image;
+    return image ? Buffer.from(image) : null;
+  }
+
+  async reviewFeedback(adminId: string, id: string, decision: FeedbackDecision) {
+    await this.initialize();
+    const result = await this.pool.query(`UPDATE naruto_login.feedback
+      SET status = $3, reviewed_at = now(), reviewed_by = $1
+      WHERE id = $2 AND status = 'pending' AND EXISTS (
+        SELECT 1 FROM naruto_login.users WHERE id = $1 AND is_admin AND NOT is_invalid)
+      RETURNING id`, [adminId, id, decision]);
+    return result.rows.length === 1;
   }
 
   async listUsers(search: string, offset: number, limit: number, status: UserStatusFilter = 'all') {
@@ -564,6 +625,12 @@ export class PgAuthStore implements AuthStore, LoginEventStore, AdminStore {
        ORDER BY created_at DESC, id DESC LIMIT $3`, [userId, since, limit],
     );
     return result.rows.map(loginEvent);
+  }
+
+  async markCancelled(id: string, userId: string, now: Date): Promise<void> {
+    await this.initialize();
+    await this.pool.query(`UPDATE naruto_login.login_events SET status = 'failed', cancelled = true, finished_at = $3
+      WHERE id = $1 AND user_id = $2 AND NOT cancelled`, [id, userId, now]);
   }
 
   async updateStatus(id: string, userId: string, status: Status, now: Date, expiresAt?: string): Promise<void> {

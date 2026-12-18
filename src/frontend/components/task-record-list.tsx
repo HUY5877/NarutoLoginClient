@@ -7,7 +7,7 @@ import { mainTaskFailureMessage } from '@/lib/main-task';
 interface RecordItem { task: RunTask; run: TaskRun | null }
 
 const statusLabels = {
-  done: '已完成', running: '进行中', failed: '未完成', queued: '排队中', unknown: '无状态记录',
+  done: '已完成', running: '进行中', failed: '未完成', cancelled: '已取消', queued: '排队中', unknown: '无状态记录',
 };
 
 function formatStart(value: string) {
@@ -32,7 +32,7 @@ function RecordFace({ task, run }: RecordItem) {
   const mainTask = getMainTask(task.userOptions);
   const name = mainTask === 'arena_weekly' ? '决斗场周胜' : '日常任务';
   const failed = run ? ['failed', 'interrupted', 'expired'].includes(run.status) : task.status === 'failed';
-  const status = run?.status === 'completed' ? 'done' : failed ? 'failed'
+  const status = run?.errorCode === 'user_cancelled' ? 'cancelled' : run?.status === 'completed' ? 'done' : failed ? 'failed'
     : run?.status === 'queued' || !run && task.status === 'queued' ? 'queued'
       : run || ['starting_emulator', 'opening_game', 'preparing_qr', 'qr_ready'].includes(task.status) ? 'running' : 'unknown';
   const actionProgress = run?.actionIndex !== undefined && run.actionTotal && run.actionTotal > 0
