@@ -386,6 +386,21 @@ test('主任务选择只作用于新申请，历史日常和周胜各自按已�
   assert.equal(deriveTaskProgress(submitting).mainTask, 'arena_weekly');
 });
 
+test('团本展示当前组队或战斗阶段，退房重试可以回到准备阶段', () => {
+  const current = input('running_daily');
+  current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+    mainTask: 'team_raid', teamRaidMode: 'ten_tails' } };
+  for (const [actionIndex, stage] of [[0, '准备挑战'], [1, '组队匹配'], [2, '第一阶段'], [0, '准备挑战'],
+    [1, '组队匹配'], [2, '第一阶段'], [3, '第二阶段'], [4, '第三阶段'], [5, '通关结算']] as const) {
+    Object.assign(current.view.run!, { actionIndex, actionTotal: 5 });
+    const result = deriveTaskProgress(current);
+    assert.equal(result.hint, `团队副本「十尾人柱力」 · ${stage}`);
+    assert.equal(result.summary, '团队副本执行中');
+  }
+  Object.assign(current.view.run!, { actionIndex: 1, actionTotal: 1 });
+  assert.doesNotMatch(deriveTaskProgress(current).hint, /组队匹配|通关结算/);
+});
+
 test('十尾人柱力的执行、失败和完成状态独立于日常与周胜', () => {
   for (const [status, errorCode] of [['running_daily'], ['failed', 'daily_timeout'], ['failed', 'daily_failed'], ['completed']] as const) {
     const current = input(status);

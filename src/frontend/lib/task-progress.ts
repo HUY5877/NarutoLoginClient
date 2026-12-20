@@ -4,7 +4,7 @@ import { taskFailureMessage } from '../../shared/task-errors';
 import { DEFAULT_LOGIN_TYPE, loginScanApp } from '../../shared/login-types';
 import { deriveDailyCompletion } from './daily-completion';
 import { getMainTask, type MainTask } from '../../shared/user-options';
-import { mainTaskFailureMessage } from './main-task';
+import { mainTaskFailureMessage, teamRaidStep } from './main-task';
 
 export type StepState = 'pending' | 'active' | 'completed' | 'failed';
 export interface ProgressStep {
@@ -101,8 +101,10 @@ export function deriveTaskProgress(input: ProgressInput) {
       summary = '正在进入游戏'; hint = `授权已经完成，无需再次扫码；进入游戏后继续执行${shortName}。`;
     } else {
       script.state = 'active';
-      script.description = `正在执行${taskName}`;
-      summary = `${statusName}执行中`; hint = `二维码到期不影响已经开始的${taskName}。`;
+      const step = teamRaidStep(mainTask, run);
+      script.description = step ? `${taskName} · ${step}` : `正在执行${taskName}`;
+      summary = `${statusName}执行中`;
+      hint = step ? script.description : `二维码到期不影响已经开始的${taskName}。`;
     }
     return { steps, summary, tone, hint, taskId: task.id, mainTask };
   }

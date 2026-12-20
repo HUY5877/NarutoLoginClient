@@ -1,4 +1,5 @@
 import { taskFailureMessage } from '../../shared/task-errors';
+import type { TaskRun } from './task-run';
 import type { MainTask } from '../../shared/user-options';
 
 export const mainTaskLabels: Record<MainTask, string> = {
@@ -9,6 +10,14 @@ export const mainTaskLabels: Record<MainTask, string> = {
 
 export function mainTaskTitle(task: MainTask) {
   return task === 'team_raid' ? '团队副本 · 十尾人柱力' : mainTaskLabels[task];
+}
+
+const raidSteps = ['准备挑战', '组队匹配', '第一阶段', '第二阶段', '第三阶段', '通关结算'];
+
+export function teamRaidStep(task: MainTask, run: TaskRun | null) {
+  if (task !== 'team_raid' || run?.status !== 'running_daily'
+    || run.actionTotal !== raidSteps.length - 1 || run.actionIndex === undefined) return;
+  return raidSteps[run.actionIndex];
 }
 
 /** Older workers use daily error codes for the shared execution lifecycle. */
