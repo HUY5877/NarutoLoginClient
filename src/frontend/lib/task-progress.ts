@@ -4,7 +4,7 @@ import { taskFailureMessage } from '../../shared/task-errors';
 import { DEFAULT_LOGIN_TYPE, loginScanApp } from '../../shared/login-types';
 import { deriveDailyCompletion } from './daily-completion';
 import { getMainTask, type MainTask } from '../../shared/user-options';
-import { mainTaskFailureMessage, teamRaidStep } from './main-task';
+import { isSkippedTeamRaid, mainTaskFailureMessage, teamRaidStep } from './main-task';
 
 export type StepState = 'pending' | 'active' | 'completed' | 'failed';
 export interface ProgressStep {
@@ -83,9 +83,10 @@ export function deriveTaskProgress(input: ProgressInput) {
     qr.state = 'completed';
     qr.description = '扫码登录已确认';
     if (run.status === 'completed') {
+      const skipped = isSkippedTeamRaid(mainTask, run);
       script.state = 'completed';
-      script.description = completed;
-      summary = '任务已完成'; tone = 'success'; hint = script.description;
+      script.description = skipped ? '本次未开团，可在执行日志中查看原因。' : completed;
+      summary = skipped ? '本次团本已跳过' : '任务已完成'; tone = 'success'; hint = script.description;
     } else if (initialCompletion) {
       script.state = initialCompletion.state;
       script.description = initialCompletion.description;
@@ -101,7 +102,7 @@ export function deriveTaskProgress(input: ProgressInput) {
       summary = '正在进入游戏'; hint = `授权已经完成，无需再次扫码；进入游戏后继续执行${shortName}。`;
     } else {
       script.state = 'active';
-      const step = teamRaidStep(mainTask, run);
+      const step = teamRaidStep(mainTask, run, view.logs);
       script.description = step ? `${taskName} · ${step}` : `正在执行${taskName}`;
       summary = `${statusName}执行中`;
       hint = step ? script.description : `二维码到期不影响已经开始的${taskName}。`;

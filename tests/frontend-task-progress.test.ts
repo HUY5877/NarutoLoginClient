@@ -401,6 +401,41 @@ test('团本展示当前组队或战斗阶段，退房重试可以回到准备�
   assert.doesNotMatch(deriveTaskProgress(current).hint, /组队匹配|通关结算/);
 });
 
+test('团本进度显示最后一次换房的次数，原房补位不算重试', () => {
+  const current = input('running_daily');
+  current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+    mainTask: 'team_raid', teamRaidMode: 'ten_tails' } };
+  Object.assign(current.view.run!, { actionIndex: 1, actionTotal: 5 });
+  const add = (actionIndex: number, message: string) => current.view.logs.push({
+    id: `${current.view.logs.length + 1}-0`, level: 'INFO', time: at, message, actionIndex, actionTotal: 5,
+  });
+  add(1, '十尾人柱力准备中断，继续匹配补位');
+  assert.doesNotMatch(deriveTaskProgress(current).hint, /重试/);
+  add(0, '十尾人柱力第 1/2 次重试，重新建队匹配');
+  add(1, '十尾人柱力准备中断，继续匹配补位');
+  assert.match(deriveTaskProgress(current).hint, /第 1\/2 次重试 · 组队匹配/);
+  add(0, '十尾人柱力第 2/2 次重试，重新建队匹配');
+  add(0, '十尾人柱力继续已开启的挑战');
+  Object.assign(current.view.run!, { actionIndex: 4 });
+  assert.match(deriveTaskProgress(current).hint, /第 2\/2 次重试 · 第三阶段/);
+  current.view.task = session;
+  assert.doesNotMatch(deriveTaskProgress(current).hint, /重试|第三阶段/);
+});
+
+test('只有在准备阶段正常结束的团本显示已跳过，失败和领奖不显示跳过', () => {
+  const current = input('completed');
+  current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+    mainTask: 'team_raid', teamRaidMode: 'ten_tails' } };
+  Object.assign(current.view.run!, { actionIndex: 0, actionTotal: 5 });
+  assert.equal(deriveTaskProgress(current).summary, '本次团本已跳过');
+  Object.assign(current.view.run!, { status: 'failed', errorCode: 'daily_failed' });
+  assert.equal(deriveTaskProgress(current).summary, '团队副本执行失败');
+  Object.assign(current.view.run!, { status: 'completed', actionIndex: 5 });
+  assert.equal(deriveTaskProgress(current).summary, '任务已完成');
+  Object.assign(current.view.run!, { actionIndex: 0, actionTotal: 1 });
+  assert.equal(deriveTaskProgress(current).summary, '任务已完成');
+});
+
 test('十尾人柱力的执行、失败和完成状态独立于日常与周胜', () => {
   for (const [status, errorCode] of [['running_daily'], ['failed', 'daily_timeout'], ['failed', 'daily_failed'], ['completed']] as const) {
     const current = input(status);

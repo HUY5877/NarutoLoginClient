@@ -188,6 +188,7 @@
 .main-task-tabs .qr-frame::before, .main-task-tabs .qr-frame::after { display: none; }
 .main-task-tabs .qr-frame:not([data-ready='true']) .qr-content { aspect-ratio: auto; overflow: visible; border: 0; }
 .workbench-status { display: flex; align-items: center; gap: .75rem; padding: .45rem 0; }
+[data-main-task="team_raid"] .workbench-status .qr-copy p { text-wrap: balance; }
 .workbench-status-icon { display: grid; width: 2.4rem; height: 2.4rem; flex: none; place-items: center; color: var(--scene-gold); }
 .workbench-status-icon svg { width: 1.8rem; height: 1.8rem; }
 .qr-copy h3 { font-size: 1rem; font-weight: 600; }

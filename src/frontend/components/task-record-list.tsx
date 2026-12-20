@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { isRunTask, type RunTask, type TaskRun } from '@/lib/task-run';
 import { loginTypeLabels } from '../../shared/login-types';
 import { getMainTask } from '../../shared/user-options';
-import { mainTaskFailureMessage, mainTaskTitle, teamRaidStep } from '@/lib/main-task';
+import { isSkippedTeamRaid, mainTaskFailureMessage, mainTaskTitle, teamRaidStep } from '@/lib/main-task';
 
 interface RecordItem { task: RunTask; run: TaskRun | null }
 
@@ -38,6 +38,7 @@ function RecordFace({ task, run }: RecordItem) {
   const actionProgress = run?.actionIndex !== undefined && run.actionTotal && run.actionTotal > 0
     ? Math.round(run.actionIndex / run.actionTotal * 100) : null;
   const stageProgress = run?.startedAt || run?.authorizedAt || run?.scanCapturedAt ? 66 : status !== 'unknown' ? 33 : 0;
+  const statusText = isSkippedTeamRaid(mainTask, run) ? '已跳过' : statusLabels[status];
   const progress = status === 'done' ? 100 : Math.min(99, actionProgress ?? stageProgress);
   const channel = task.loginType ? loginTypeLabels[task.loginType] : null;
   const realm = mainTask === 'daily' && task.userOptions?.secretRealmMode;
@@ -49,13 +50,13 @@ function RecordFace({ task, run }: RecordItem) {
   return <>
     <span className="task-record-top">
       <strong>{name}</strong>
-      <span className="task-record-status" data-status={status}>{statusLabels[status]}</span>
+      <span className="task-record-status" data-status={status}>{statusText}</span>
     </span>
     <span className="task-record-id">
       <time dateTime={task.createdAt}>{formatStart(task.createdAt)}</time><span aria-hidden="true">·</span><span title={task.id}>{task.id}</span>
     </span>
     <span className="task-record-bar" role="progressbar" aria-label={`${name}执行进度`} aria-valuenow={status === 'unknown' ? undefined : progress}
-      aria-valuetext={status === 'done' ? '已完成' : actionProgress === null ? statusLabels[status] : undefined}>
+      aria-valuetext={status === 'done' || actionProgress === null ? statusText : undefined}>
       <i style={{ width: `${progress}%` }} />
     </span>
     <span className="task-record-meta">

@@ -476,8 +476,11 @@ test('main task selection preserves task options and session ownership', { skip:
         f.state.detail = () => task;
         f.state.events = (taskId, url) => {
           const now = new Date().toISOString();
+          const after = url.searchParams.get('after') || '0-0';
+          const logs = actionIndex === 0 && after === '0-0' ? [{ id: '1-0', level: 'INFO', time: now,
+            actionIndex: 0, actionTotal: 5, message: '十尾人柱力第 1/2 次重试，重新建队匹配' }] : [];
           return { task, run: { taskId, status, updatedAt: now, startedAt: status === 'running_daily' ? now : null,
-            finishedAt: null, actionIndex, actionTotal: 5 }, logs: [], nextCursor: url.searchParams.get('after') || '0-0', hasMore: false, truncated: false };
+            finishedAt: null, actionIndex, actionTotal: 5 }, logs, nextCursor: logs[0]?.id ?? after, hasMore: false, truncated: false };
         };
         await generate(f.page).click();
         await f.page.locator('img[src^="blob:"]').waitFor();
@@ -493,11 +496,35 @@ test('main task selection preserves task options and session ownership', { skip:
         const progress = f.page.locator('.workbench-status');
         await progress.getByText(/十尾人柱力.*组队匹配/).waitFor();
         actionIndex = 0;
-        await progress.getByText(/十尾人柱力.*准备挑战/).waitFor();
+        await progress.getByText(/十尾人柱力.*第 1\/2 次重试.*准备挑战/).waitFor();
         actionIndex = 4;
-        await progress.getByText(/十尾人柱力.*第三阶段/).waitFor();
+        await progress.getByText(/十尾人柱力.*第 1\/2 次重试.*第三阶段/).waitFor();
         for (const width of [320, 390, 820, 1024, 1280]) await checkLayout('running', width);
         assert.equal(posts(f.state).length, 1, 'A retry must not post a new QR request');
+      } finally { await f.close(); }
+    });
+
+    await t.test('团本在准备阶段正常结束时，结果和历史都标为已跳过', async () => {
+      const f = await fixture();
+      try {
+        const now = new Date().toISOString();
+        const task = { ...session('expired', raidOptions), expiresAt: new Date(Date.now() - 60_000).toISOString() };
+        const run = { taskId: task.id, status: 'running_daily', updatedAt: now,
+          startedAt: now, finishedAt: null, actionIndex: 0, actionTotal: 5 };
+        f.state.latest = () => ({ task, run });
+        f.state.events = () => ({ task, run, logs: [], nextCursor: '0-0', hasMore: false, truncated: false });
+        f.state.history = () => ({ items: [{ task, run }] });
+        await f.open();
+        await f.page.locator('.workbench-status').getByText(/十尾人柱力.*准备挑战/).waitFor();
+        run.status = 'completed';
+        run.finishedAt = new Date().toISOString();
+        await f.page.getByRole('heading', { name: '本次团本已跳过' }).waitFor();
+        const drawer = await openDrawer(f.page);
+        await drawer.getByRole('tab', { name: '历史任务清单' }).click();
+        const card = drawer.locator('.task-record-card').first();
+        await card.getByText('已跳过', { exact: true }).waitFor();
+        assert.equal(await card.getByRole('progressbar').getAttribute('aria-valuetext'), '已跳过');
+        assert.equal(posts(f.state).length, 0);
       } finally { await f.close(); }
     });
 
