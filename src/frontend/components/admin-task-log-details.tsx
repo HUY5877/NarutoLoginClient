@@ -16,7 +16,7 @@ export function AdminTaskLogDetails({ task, onAccessLost }: { task: DailyTask; o
   const scrollHandlers = useBottomLogLoader(open && !loading && !error, loadMore, `${task.id}:${open}`);
   const currentStatus = task.status === 'completed' && task.completedAt ? 'completed' : status ?? task.status;
   const failed = ['failed', 'interrupted', 'expired'].includes(currentStatus);
-  const failureMessage = !failed ? undefined : task.mainTask === 'arena_weekly' && task.errorMessage
+  const failureMessage = !failed ? undefined : task.mainTask && task.mainTask !== 'daily' && task.errorMessage
     ? mainTaskFailureMessage(task.mainTask, task.errorCode, task.errorMessage) : task.errorMessage;
   const errorCode = failed ? task.errorCode : undefined;
 

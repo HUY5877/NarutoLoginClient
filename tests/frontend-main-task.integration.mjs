@@ -32,6 +32,8 @@ const sessionId = '11111111-1111-4111-8111-111111111111';
 const revisionId = '22222222-2222-4222-8222-222222222222';
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7nwAAAAASUVORK5CYII=', 'base64');
 const weeklyOptions = { equipmentStamina: true, secretRealmMode: 'all', mainTask: 'arena_weekly' };
+const raidOptions = { ...weeklyOptions, mainTask: 'team_raid', teamRaidMode: 'ten_tails' };
+const raid = page => page.getByRole('tab', { name: '团队副本', exact: true });
 const daily = page => page.getByRole('tab', { name: '日常任务', exact: true });
 const weekly = page => page.getByRole('tab', { name: '决斗场周胜', exact: true });
 const isSelected = async tab => (await tab.getAttribute('aria-selected')) === 'true';
@@ -59,7 +61,7 @@ async function waitFor(predicate, message, timeout = 8_000) {
   }
 }
 async function selectTask(page, task) {
-  const tab = task === 'arena_weekly' ? weekly(page) : daily(page);
+  const tab = { daily, arena_weekly: weekly, team_raid: raid }[task](page);
   await tab.click();
   assert.equal(await isSelected(tab), true);
 }
@@ -163,14 +165,14 @@ test('main task selection preserves task options and session ownership', { skip:
         async close() { await context.close(); assert.deepEqual(state.errors, []); } };
     }
 
-    await t.test('guests can preview both tasks at desktop, 390px and 320px without creating a session', async () => {
+    await t.test('guests can preview all three tasks at desktop, 390px and 320px without creating a session', async () => {
       for (const width of [1280, 390, 320]) {
         const f = await fixture({ viewport: { width, height: 844 }, hasTouch: width < 640 }, false);
         try {
           await f.open();
           const tablist = f.page.getByRole('tablist', { name: '主任务', exact: true });
           assert.equal(await tablist.getAttribute('data-slot'), 'tabs-list', 'The task choices use shadcn Tabs');
-          assert.equal(await tablist.getByRole('tab').count(), 2);
+          assert.equal(await tablist.getByRole('tab').count(), 3);
           assert.equal(await daily(f.page).getAttribute('data-slot'), 'tabs-trigger');
           assert.equal(await isSelected(daily(f.page)), true, 'An absent mainTask keeps the daily default');
           assert.equal(await weekly(f.page).isEnabled(), true);
@@ -215,6 +217,11 @@ test('main task selection preserves task options and session ownership', { skip:
           await assertPortraitOnlyHero(f.page);
           await assertNoHorizontalOverflow(f.page);
           await screenshotTask('arena-weekly');
+          await selectTask(f.page, 'team_raid');
+          await assertTaskPanelLinks(f.page);
+          await assertNoHorizontalOverflow(f.page);
+          await f.page.getByRole('tabpanel', { name: '团队副本' }).getByText(/十尾人柱力/).waitFor();
+          await screenshotTask('team-raid-guest');
           await selectTask(f.page, 'daily');
           assert.equal(await weeklyPanel(f.page).isVisible(), false);
           await assertNoHorizontalOverflow(f.page);
@@ -332,6 +339,9 @@ test('main task selection preserves task options and session ownership', { skip:
         await weeklyPanel(f.page).waitFor();
         assert.equal(await equipment(f.page).isVisible(), false);
         assert.equal(await secretRealm(f.page).isVisible(), false);
+        await selectTask(f.page, 'team_raid');
+        assert.equal(await equipment(f.page).count(), 0);
+        assert.equal(await secretRealm(f.page).count(), 0);
         await selectTask(f.page, 'daily');
         assert.equal(await equipment(f.page).isChecked(), false);
         assert.equal(await secretRealm(f.page).getByText('仅刷一次', { exact: true }).count(), 1);
@@ -423,6 +433,66 @@ test('main task selection preserves task options and session ownership', { skip:
       } finally { await f.close(); }
     });
 
+    await t.test('team raid is a separate task with one selectable raid and survives reload', async () => {
+      const f = await fixture({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' }, false);
+      try {
+        await f.open();
+        await selectTask(f.page, 'team_raid');
+        await f.page.getByRole('button', { name: '登录 / 注册', exact: true }).click();
+        const dialog = f.page.getByRole('dialog');
+        await dialog.getByRole('textbox', { name: '用户名', exact: true }).fill('task_test');
+        await dialog.getByLabel('密码', { exact: true }).fill('task_password');
+        await dialog.getByRole('button', { name: '登录', exact: true }).click();
+        await dialog.waitFor({ state: 'hidden' });
+        await generate(f.page).waitFor();
+        assert.equal(await isSelected(raid(f.page)), true);
+        const panel = f.page.getByRole('tabpanel', { name: '团队副本', exact: true });
+        assert.equal(await panel.getByRole('radio').count(), 1);
+        assert.equal(await panel.getByRole('radio', { name: '十尾人柱力' }).isChecked(), true);
+        assert.doesNotMatch(await panel.innerText(), /秘境探险|自动刷取装备/);
+        assert.deepEqual(loginCalls(f.state), []);
+
+        async function checkLayout(state, width) {
+          await f.page.setViewportSize({ width, height: 844 });
+          // Let layout and the tab underline's ResizeObserver settle after switching breakpoints.
+          await f.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          await assertNoHorizontalOverflow(f.page);
+          const menu = f.page.locator('.main-task-navigation');
+          assert.ok(await menu.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+          assert.ok(await menu.evaluate(el => {
+            const tabs = [...el.querySelectorAll('[role=tab], .main-task-locked')].map(tab => tab.getBoundingClientRect());
+            return tabs.every((rect, i) => !i || rect.left >= tabs[i - 1].right);
+          }), 'Task tabs must not overlap the active-task label');
+          if (process.env.MAIN_TASK_SCREENSHOT_DIR) {
+            const dir = process.env.MAIN_TASK_SCREENSHOT_DIR;
+            await mkdir(dir, { recursive: true });
+            await f.page.screenshot({ path: path.join(dir, `team-raid-${state}-${width}.png`), animations: 'disabled' });
+          }
+        }
+        for (const width of [1280, 1024, 820, 390, 320]) await checkLayout('ready', width);
+        const task = session('qr_ready', raidOptions);
+        let status = 'waiting_scan';
+        f.state.detail = () => task;
+        f.state.events = (taskId, url) => {
+          const now = new Date().toISOString();
+          return { task, run: { taskId, status, updatedAt: now, startedAt: status === 'running_daily' ? now : null,
+            finishedAt: null }, logs: [], nextCursor: url.searchParams.get('after') || '0-0', hasMore: false, truncated: false };
+        };
+        await generate(f.page).click();
+        await f.page.locator('img[src^="blob:"]').waitFor();
+        assert.deepEqual(posts(f.state)[0].body.userOptions, raidOptions);
+        await f.page.keyboard.press('Escape');
+        status = 'running_daily';
+        f.state.latest = () => ({ task });
+        await f.page.reload();
+        await expectLockedOptions(f.page, '团队副本', '十尾人柱力');
+        assert.equal(await isSelected(raid(f.page)), true);
+        assert.equal(await f.page.locator('.main-task-list [role=tab]:disabled').count(), 3);
+        assert.equal(posts(f.state).length, 1);
+        for (const width of [320, 390, 820, 1024, 1280]) await checkLayout('running', width);
+      } finally { await f.close(); }
+    });
+
     await t.test('weekly choice locks during submission and scanning, then survives automatic recovery and QR refresh', async () => {
       const f = await fixture();
       const gate = deferred();
@@ -435,7 +505,7 @@ test('main task selection preserves task options and session ownership', { skip:
         const qrDialog = f.page.getByRole('dialog', { name: '扫码授权登录', exact: true });
         await qrDialog.getByRole('button', { name: '关闭', exact: true }).waitFor();
         assert.equal(await qrDialog.getByRole('img', { name: /登录二维码/ }).count(), 0);
-        assert.equal(await f.page.locator('[role=tab][data-slot=tabs-trigger]:disabled').count(), 2);
+        assert.equal(await f.page.locator('[role=tab][data-slot=tabs-trigger]:disabled').count(), 3);
         assert.equal(await f.page.locator('#run-options').isVisible(), true);
         assert.equal(await f.page.locator('#run-options button').first().isDisabled(), true);
         gate.resolve();

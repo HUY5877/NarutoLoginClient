@@ -11,12 +11,12 @@ import { QrTaskResultService } from './qr-task-result.js';
 import { createHyrzSkillResources, HYRZ_SKILL_URI } from './skills.js';
 import { logBackend } from '../logging.js';
 import { loginTypes } from '../../shared/login-types.js';
-import { mainTasks, parseUserOptions, secretRealmModes } from '../../shared/user-options.js';
+import { mainTasks, parseUserOptions, secretRealmModes, teamRaidModes } from '../../shared/user-options.js';
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
 const qq = z.string().regex(/^[1-9][0-9]*$/).describe('用户的真实数字 QQ 号，以字符串传入。');
 const userOptions = z.object({ mainTask: z.enum(mainTasks).optional(), equipmentStamina: z.boolean().optional(),
-  secretRealmMode: z.enum(secretRealmModes).optional() }).strict();
+  secretRealmMode: z.enum(secretRealmModes).optional(), teamRaidMode: z.enum(teamRaidModes).optional() }).strict();
 const failure = z.object({ status: z.literal('error'), code: z.string(), message: z.string(), taskId: z.string().optional() });
 const digest = (value: string) => createHash('sha256').update(value).digest();
 type McpDependencies = Pick<Dependencies, 'events' | 'storage' | 'mcpBindings' | 'qqCaptures'> & { now?: () => number };

@@ -202,8 +202,9 @@ test('刷新二维码沿用三种秘境选择，旧会话默认为全部刷取�
   }
 });
 
-test('周胜主任务沿用原队列和 Redis key，提交、会话恢复及刷新保留首次选择', async () => {
-  const userOptions = { ...task.userOptions, mainTask: 'arena_weekly' as const };
+for (const selection of [{ mainTask: 'arena_weekly' }, { mainTask: 'team_raid', teamRaidMode: 'ten_tails' }] as const)
+test(`${selection.mainTask} 沿用原队列和 Redis key，提交、会话恢复及刷新保留首次选择`, async () => {
+  const userOptions = { ...task.userOptions, ...selection };
   const service = new TaskService(config, () => driver({
     eval: async (_script, options) => {
       if (options.keys[0] === config.redisQueueKey) {
@@ -225,6 +226,9 @@ test('周胜主任务沿用原队列和 Redis key，提交、会话恢复及刷�
   await service.enqueue({ ...task, userOptions });
   assert.deepEqual((await service.getForUser(task.id, task.userId)).userOptions, userOptions);
   assert.deepEqual((await service.requestRefresh(task.id, task.userId)).userOptions, userOptions);
+});
+
+test('队列不能把未知主任务当作日常恢复', async () => {
   for (const mainTask of [null, '', 'arena', true, 1, [], {}]) {
     const invalid = new TaskService(config, () => driver({
       get: async () => JSON.stringify({ ...stored, userOptions: { ...task.userOptions, mainTask } }),

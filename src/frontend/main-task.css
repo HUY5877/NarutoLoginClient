@@ -87,13 +87,15 @@
 }
 .main-task-content { min-width: 0; }
 .main-task-navigation {
+  container-type: inline-size;
+  overflow-x: clip;
   display: flex; align-items: center; justify-content: space-between; gap: .35rem;
   margin-inline: calc(-1 * var(--workbench-padding)); padding-inline: var(--workbench-padding);
   border-bottom: 1px solid rgb(246 230 200 / 14%);
 }
 .main-task-list { position: relative; width: 100%; height: auto; min-width: 0; justify-content: space-between; padding: 0; gap: .75rem; }
 .main-task-trigger { flex: 0 1 auto; min-height: 2.9rem; padding: .375rem .1rem; gap: .4rem; color: var(--scene-muted); font-size: .8125rem; white-space: nowrap; }
-.main-task-navigation:has(.main-task-locked) .main-task-list { width: auto; justify-content: flex-start; }
+.main-task-navigation:has(.main-task-locked) .main-task-list { width: auto; flex: 1; margin-right: .5rem; }
 .main-task-trigger[data-state='active'] { color: var(--scene-ivory); }
 .main-task-trigger::after { display: none; }
 .workbench-tab-ink {
@@ -106,6 +108,14 @@
 .main-task-trigger[data-state='active']:disabled { opacity: 1; }
 .main-task-locked { display: inline-flex; align-items: center; gap: .25rem; color: var(--scene-muted); font-size: .6875rem; white-space: nowrap; }
 .main-task-locked svg { width: .75rem; height: .75rem; }
+@container (width < 370px) {
+  .main-task-navigation .main-task-list { gap: .35rem; }
+  .main-task-navigation:has(.main-task-locked) .main-task-trigger svg { display: none; }
+}
+@container (width < 290px) {
+  .main-task-trigger svg, .main-task-locked svg { display: none; }
+  .main-task-trigger { font-size: .75rem; }
+}
 .main-task-tabs .login-card { gap: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; overflow: visible; animation: none; }
 .main-task-tabs .login-card::before, .main-task-tabs .login-card > [data-slot='separator'] { display: none; }
 .main-task-tabs .login-card [data-slot='card-header'] { align-items: start; padding: 1.3rem 0 .9rem; gap: .45rem .5rem; border: 0; }
@@ -120,6 +130,15 @@
 .login-card[data-behind-qr] .run-options > .login-channel { margin-top: 0; }
 .run-options > .equipment-options { margin-top: .85rem; }
 .run-options > .secret-realm-options { margin-top: 1.05rem; }
+.team-raid-options { margin-top: 1rem; font-size: .8125rem; }
+.team-raid-options legend { margin-bottom: .45rem; font-weight: 600; color: #e8e0cf; }
+.team-raid-options label {
+  display: flex; align-items: center; gap: .6rem; padding: .8rem .75rem;
+  border: 1px solid #e8c89173; border-radius: .5rem; background: #e8c8910f;
+}
+.team-raid-options input { accent-color: var(--scene-gold); }
+.team-raid-options label span { margin-left: auto; color: var(--scene-gold); font-size: .75rem; }
+.team-raid-options p { margin-top: .55rem; color: var(--scene-muted); line-height: 1.65; font-size: .75rem; }
 .run-options > :is(.login-channel, .secret-realm-options) > label { display: block; margin-bottom: .45rem; font-size: .8125rem; font-weight: 600; color: #e8e0cf; }
 .run-options .login-channel-trigger { min-height: 3.1rem; height: auto; padding: .55rem .75rem; border: 1px solid #f6e6c829; border-radius: .5rem; color: var(--scene-ivory); background: #fff5dd0d; box-shadow: none; }
 .run-options .login-channel-trigger:hover:not(:disabled), .run-options .login-channel-trigger[data-state='open'] { background: #fff5dd17; border-color: #e8c8918c; box-shadow: 0 0 0 3px #e8c8911f; }
@@ -222,6 +241,7 @@
 @media (max-width: 359px) {
   .main-task-tabs { --workbench-padding: .625rem; }
   .main-task-tabs .qr-sharing-note { line-height: 1.45rem; }
+  .konan-figure { max-width: calc(97% - 10.3rem); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .workbench-wrap { animation: scene-workbench-in .8s .2s cubic-bezier(.22, 1, .36, 1) both; }
@@ -241,6 +261,7 @@
   .workbench-wrap:hover .workbench::before { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .workbench-tab-ink { transition: none; }
   .login-shell, .village-header, .main-task-tabs .login-action::after { animation: none; }
   .village-brand:hover img, .scene-nav-button:is(:hover, :active), .main-task-tabs .login-action:is(:hover, :active) { transform: none; }
 }

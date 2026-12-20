@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_USER_OPTIONS, getMainTask, mainTasks, parseUserOptions } from '../src/shared/user-options.js';
+import { DEFAULT_USER_OPTIONS, getMainTask, mainTasks, parseUserOptions, withMainTask } from '../src/shared/user-options.js';
 import { isRunTask, parseRunEvents } from '../src/frontend/lib/task-run.js';
 
 const at = '2026-10-13T00:00:00.000Z';
@@ -50,7 +50,8 @@ test('主任务显式选择原样保留，旧请求和记录缺省继续刷日�
   for (const mainTask of mainTasks) {
     const value = { mainTask, equipmentStamina: false, secretRealmOnce: true };
     const before = JSON.stringify(value);
-    const userOptions = { mainTask, equipmentStamina: false, secretRealmMode: 'once' as const };
+    const userOptions = { mainTask, equipmentStamina: false, secretRealmMode: 'once' as const,
+      ...(mainTask === 'team_raid' ? { teamRaidMode: 'ten_tails' as const } : {}) };
     assert.deepEqual(parseUserOptions(value), userOptions);
     assert.equal(getMainTask(userOptions), mainTask);
     assert.equal(JSON.stringify(value), before);
@@ -58,6 +59,21 @@ test('主任务显式选择原样保留，旧请求和记录缺省继续刷日�
     assert.ok(isRunTask(selectedTask));
     assert.deepEqual(parseRunEvents({ task: selectedTask, run: null, logs: [], nextCursor: '0-0',
       hasMore: false, truncated: false }, task.id, '0-0').task.userOptions, userOptions);
+  }
+});
+
+test('团本只允许十尾人柱力，切换任务清除团本选择并保留日常偏好', () => {
+  const prefs = { equipmentStamina: false, secretRealmMode: 'skip' as const };
+  const raid = withMainTask(prefs, 'team_raid');
+  assert.deepEqual(raid, { ...prefs, mainTask: 'team_raid', teamRaidMode: 'ten_tails' });
+  assert.deepEqual(parseUserOptions({ mainTask: 'team_raid' }), { ...DEFAULT_USER_OPTIONS, mainTask: 'team_raid', teamRaidMode: 'ten_tails' });
+  for (const mainTask of ['daily', 'arena_weekly'] as const) {
+    assert.deepEqual(withMainTask(raid, mainTask), { ...prefs, mainTask });
+    assert.equal(parseUserOptions({ ...raid, mainTask }), null);
+  }
+  assert.equal(parseUserOptions({ teamRaidMode: 'ten_tails' }), null);
+  for (const teamRaidMode of [null, '', 'other', 'skip', true, 1, [], {}]) {
+    assert.equal(parseUserOptions({ ...raid, teamRaidMode }), null);
   }
 });
 

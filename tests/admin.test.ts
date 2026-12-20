@@ -217,7 +217,7 @@ test('扫码列表返回账号当前备注，旧记录没有备注时返回空�
 });
 
 test('近七天扫码列表按选定主任务全量读取，缺省日常并返回每条申请的任务类型', async () => {
-  for (const selected of [undefined, 'daily', 'arena_weekly'] as const) {
+  for (const selected of [undefined, 'daily', 'arena_weekly', 'team_raid'] as const) {
     const mainTask = selected ?? 'daily';
     const event: DailyEvent = { id, username: user.username, createdAt: new Date(now).toISOString(),
       expiresAt: new Date(now + 60_000).toISOString(), status: 'queued',
@@ -330,7 +330,7 @@ test('首次秘境已完成的日常在后续超时、失败、中断或过期�
       }
 });
 
-test('管理员日常完成判定不影响运行中任务、无效标记、跳过秘境或周胜任务，完整完成优先', async () => {
+test('管理员日常完成判定不影响运行中任务、无效标记、跳过秘境、周胜或团队副本，完整完成优先', async () => {
   const run: TaskRun = { taskId: id, status: 'failed', errorCode: 'daily_timeout',
     updatedAt: new Date(now).toISOString(), startedAt: new Date(now - 4000).toISOString(),
     secretRealmCompletedAt: new Date(now - 2000).toISOString(), finishedAt: new Date(now).toISOString() };
@@ -342,6 +342,7 @@ test('管理员日常完成判定不影响运行中任务、无效标记、跳�
     { run: { ...run, secretRealmCompletedAt: 'invalid' } },
     { run, userOptions: { equipmentStamina: true, secretRealmMode: 'skip' } },
     { run, userOptions: { mainTask: 'arena_weekly', equipmentStamina: true, secretRealmMode: 'all' } },
+    { run, userOptions: { mainTask: 'team_raid', teamRaidMode: 'ten_tails', equipmentStamina: true, secretRealmMode: 'all' } },
     { run: { ...run, status: 'completed' } },
   ];
   const events: DailyEvent[] = cases.map(({ userOptions }, index) => ({ id: `${id}-${index}`, username: user.username,
@@ -350,8 +351,8 @@ test('管理员日常完成判定不影响运行中任务、无效标记、跳�
   const f = fixture({ listDailyEvents: async () => ({ items: events, total: events.length }) }, runs);
   const result = await f.service.dailyTasks(admin, {});
   result.items = result.items.map((task, index) => adminTypes.withDailyTaskRun(task, runs[index]));
-  assert.deepEqual(result.items.map(item => item.status), ['running_daily', 'failed', 'failed', 'failed', 'failed', 'failed', 'failed', 'completed']);
-  assert.deepEqual(result.items.map(item => item.completedAt), [null, null, null, null, null, null, null, run.finishedAt]);
+  assert.deepEqual(result.items.map(item => item.status), ['running_daily', 'failed', 'failed', 'failed', 'failed', 'failed', 'failed', 'failed', 'completed']);
+  assert.deepEqual(result.items.map(item => item.completedAt), [null, null, null, null, null, null, null, null, run.finishedAt]);
 });
 
 test('daily failures expose each run error with honest fallbacks without adding errors to other statuses', async () => {

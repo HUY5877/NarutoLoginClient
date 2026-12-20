@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { loginFailure } from '../../shared/task-errors';
-import { DEFAULT_USER_OPTIONS, mainTasks, parseUserOptions, secretRealmModes, type MainTask, type SecretRealmMode, type UserOptions } from '../../shared/user-options';
+import { DEFAULT_USER_OPTIONS, mainTasks, parseUserOptions, secretRealmModes, withMainTask, type MainTask, type SecretRealmMode, type UserOptions } from '../../shared/user-options';
 import { DEFAULT_LOGIN_TYPE, parseLoginType, type LoginType } from '../../shared/login-types';
 import { expireLoginSession } from '../lib/login-expiry';
 import { isRunTerminal, type RunStatus, type RunTask, type TaskRun } from '../lib/task-run';
@@ -378,8 +378,8 @@ export function useLoginSession(userId: string | null, onUnauthorized: () => voi
     setRetrying(false);
     const savedIntent = userId ? readPending(userId) : null;
     setPendingUntil(savedIntent?.expiresAt ?? null);
-    setUserOptions(savedIntent?.userOptions ?? { ...DEFAULT_USER_OPTIONS,
-      ...(userId && guestMainTask.current !== 'daily' ? { mainTask: guestMainTask.current } : {}) });
+    setUserOptions(savedIntent?.userOptions ?? (userId && guestMainTask.current !== 'daily'
+      ? withMainTask(DEFAULT_USER_OPTIONS, guestMainTask.current) : { ...DEFAULT_USER_OPTIONS }));
     if (userId) guestMainTask.current = 'daily';
     setLoginType(savedIntent?.loginType ?? DEFAULT_LOGIN_TYPE);
     setAcceptedRevision(0);
@@ -548,7 +548,7 @@ export function useLoginSession(userId: string | null, onUnauthorized: () => voi
     setMainTask: (mainTask: MainTask) => {
       if ((!userId || canEditUserOptions) && !runningRef.current && mainTasks.includes(mainTask)) {
         if (!userId) guestMainTask.current = mainTask;
-        setUserOptions(previous => ({ ...previous, mainTask }));
+        setUserOptions(previous => withMainTask(previous, mainTask));
       }
     },
     loginType: currentOwner ? loginType : DEFAULT_LOGIN_TYPE,

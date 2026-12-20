@@ -399,7 +399,7 @@ export class PgAuthStore implements AuthStore, LoginEventStore, AdminStore {
     await this.initialize();
     const result = await this.pool.query<{ total: string }>(
       `SELECT count(*)::text AS total FROM naruto_login.login_events
-       WHERE COALESCE(user_options ->> 'mainTask', 'daily') IN ('daily', 'arena_weekly')`,
+       WHERE COALESCE(user_options ->> 'mainTask', 'daily') IN ('daily', 'arena_weekly', 'team_raid')`,
     );
     const total = Number(result.rows[0].total);
     if (!Number.isSafeInteger(total)) throw new Error('Request count exceeds supported range');

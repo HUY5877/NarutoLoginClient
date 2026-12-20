@@ -55,6 +55,7 @@ export function isDailyTaskRunPage(value: unknown, ids: readonly string[]): valu
         && (item.run.errorCode === undefined || typeof item.run.errorCode === 'string' && /^[a-z0-9_]{1,64}$/.test(item.run.errorCode))));
 }
 export function adminTaskStatusLabel(status: DailyStatus, mainTask: MainTask = 'daily') {
+  if (status === 'running_daily' && mainTask === 'team_raid') return '团本进行中';
   return status === 'running_daily' && mainTask === 'arena_weekly' ? '刷周胜中' : dailyStatusLabels[status];
 }
 export function canInterruptDailyTask(status: DailyStatus) {

@@ -708,6 +708,7 @@ test('administrator menu, scan history and user CRUD', { skip: skip || false, ti
             username: `Weekly_${index}`, mainTask: 'arena_weekly', status: index === 0 ? 'running_daily' : index === 1 ? 'failed' : 'completed',
             completedAt: index < 2 ? null : task.completedAt,
             ...(index === 1 ? { errorCode: 'daily_failed', errorMessage: '日常任务执行失败，请查看执行日志。' } : {}) })),
+            { ...task, id: 'raid-today', username: 'Raid_Today', mainTask: 'team_raid', status: 'running_daily', completedAt: null },
             { ...task, id: 'weekly-yesterday', username: 'Weekly_Yesterday', mainTask: 'arena_weekly', requestedAt: '2026-10-07T00:00:00Z' });
           await f.open('近七天扫码情况');
           const dialog = f.page.getByRole('dialog', { name: '近七天扫码情况', exact: true });
@@ -718,7 +719,14 @@ test('administrator menu, scan history and user CRUD', { skip: skip || false, ti
           assert.deepEqual(f.state.adminReads, ['/api/admin/daily-tasks?date=2026-10-08&mainTask=daily']);
           assert.doesNotMatch(await dialog.innerText(), /Weekly_/);
           await taskPicker.click();
-          assert.deepEqual(await f.page.getByRole('option').allTextContents(), ['刷日常', '刷周胜']);
+          assert.deepEqual(await f.page.getByRole('option').allTextContents(), ['刷日常', '刷周胜', '团队副本']);
+          await f.page.getByRole('option', { name: '团队副本', exact: true }).click();
+          await dialog.getByText('团本进行中', { exact: true }).waitFor();
+          assert.equal(f.state.adminReads.filter(path => path.startsWith('/api/admin/daily-tasks?')).at(-1),
+            '/api/admin/daily-tasks?date=2026-10-08&mainTask=team_raid');
+          assert.match(await dialog.innerText(), /Raid_Today/);
+          assert.doesNotMatch(await dialog.innerText(), /刷日常中|刷周胜中|Weekly_/);
+          await taskPicker.click();
           await f.page.getByRole('option', { name: '刷周胜', exact: true }).click();
           await dialog.getByText('共 21 条 · 第 1 页 / 2 页', { exact: true }).waitFor();
           assert.equal(f.state.adminReads.filter(path => path.startsWith('/api/admin/daily-tasks?')).at(-1), '/api/admin/daily-tasks?date=2026-10-08&mainTask=arena_weekly');

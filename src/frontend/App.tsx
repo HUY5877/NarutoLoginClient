@@ -28,6 +28,7 @@ import { MobileTaskSheet } from '@/components/mobile-task-sheet';
 import { TaskRecordList } from '@/components/task-record-list';
 import { SiteEnvironmentBadge } from '@/components/site-environment-badge';
 import { SiteAchievement } from '@/components/site-achievement';
+import { mainTaskTitle } from '@/lib/main-task';
 import { MainTaskSwitch } from '@/components/main-task-switch';
 import { QrAuthorizationDialog } from '@/components/qr-authorization-dialog';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -204,7 +205,11 @@ export default function App() {
   const displayedUserOptions = restoringAuthorizedRun
     ? parseUserOptions(visibleRun.task?.userOptions) ?? DEFAULT_USER_OPTIONS : userOptions;
   const mainTask = getMainTask(displayedUserOptions);
-  const isArenaWeekly = mainTask === 'arena_weekly';
+  const taskDescription = {
+    daily: auth.user ? villageCopy.workbench : villageCopy.visitor,
+    arena_weekly: villageCopy.arena,
+    team_raid: villageCopy.teamRaid,
+  }[mainTask];
   const canEditShownOptions = canEditUserOptions && !restoringAuthorizedRun;
   const displayedLoginType = restoringAuthorizedRun ? parseLoginType(visibleRun.task?.loginType) ?? DEFAULT_LOGIN_TYPE : loginType;
   const scanApp = loginScanApp(displayedLoginType);
@@ -226,8 +231,8 @@ export default function App() {
   const ResultIcon = resultTone === 'success' ? Check : resultExpired ? TimerOff : CircleAlert;
   const secretRealmTitle = secretRealmChoices.find(choice => choice.value === displayedUserOptions.secretRealmMode)!.title;
   const settingsPreview = [
-    isArenaWeekly ? '决斗场周胜' : '日常任务', loginTypeLabels[displayedLoginType],
-    ...(isArenaWeekly ? [] : [displayedUserOptions.equipmentStamina ? '已开启自动刷取装备' : '已停止自动刷取装备', secretRealmTitle]),
+    mainTaskTitle(mainTask), loginTypeLabels[displayedLoginType],
+    ...(mainTask === 'daily' ? [displayedUserOptions.equipmentStamina ? '已开启自动刷取装备' : '已停止自动刷取装备', secretRealmTitle] : []),
   ].join(' · ');
   useEffect(() => {
     if (session && currentRun?.taskId === session.id && hasGameAuthorization(currentRun)) {
@@ -311,7 +316,7 @@ export default function App() {
                 任务工作台
               </CardTitle>
               {(showFormBehindQr || phase === 'idle' && !ended && !scanComplete && !resumeSaved) && <CardDescription className="text-sm">
-                {auth.user ? isArenaWeekly ? villageCopy.arena : villageCopy.workbench : villageCopy.visitor}
+                {taskDescription}
               </CardDescription>}
               {auth.user && (showFormBehindQr || !ended && !lockedSettings) && <CardAction>
                 <Badge variant="secondary" className="gap-1.5 font-normal">
@@ -328,7 +333,7 @@ export default function App() {
                   <span className="task-result-icon"><ResultIcon aria-hidden="true" /></span>
                   <h3>{progress.summary}</h3>
                   {resultTask && <p className="task-result-meta">
-                    {progress.mainTask === 'arena_weekly' ? '决斗场周胜' : '日常任务'} · {loginTypeLabels[parseLoginType(resultTask.loginType) ?? DEFAULT_LOGIN_TYPE]}
+                    {mainTaskTitle(progress.mainTask)} · {loginTypeLabels[parseLoginType(resultTask.loginType) ?? DEFAULT_LOGIN_TYPE]}
                   </p>}
                   {(resultTone !== 'success' || !hasGameAuthorization(currentRun)) &&
                     <p className="task-result-detail">{progress.hint}</p>}
@@ -439,7 +444,7 @@ export default function App() {
                 </div>
               )}
 
-              {auth.user && !isArenaWeekly && (
+              {auth.user && mainTask === 'daily' && (
                 <label className="equipment-options mt-6 flex w-full max-w-sm items-start gap-3 rounded-xl border border-primary/15 bg-white/40 px-4 py-3" data-editable={showFormBehindQr || canEditShownOptions}>
                   <span className="equipment-switch">
                     <input
@@ -462,7 +467,19 @@ export default function App() {
                 </label>
               )}
 
-              {auth.user && !isArenaWeekly && (
+              {auth.user && mainTask === 'team_raid' && (
+                <fieldset className="team-raid-options" disabled={auth.busy || !canEditShownOptions}>
+                  <legend>选择副本</legend>
+                  <label>
+                    <input type="radio" name="team-raid" value={displayedUserOptions.teamRaidMode}
+                      checked readOnly aria-label="十尾人柱力" aria-describedby="team-raid-help" />
+                    <strong>十尾人柱力</strong>
+                    <span>6 人 · 150 级</span>
+                  </label>
+                  <p id="team-raid-help">首次开启消耗 1 张挑战券。失败后自动重新组队，不重复扣券。无奖励时跳过。</p>
+                </fieldset>
+              )}
+              {auth.user && mainTask === 'daily' && (
                 <div className="secret-realm-options mt-4 w-full max-w-sm space-y-2">
                   <label id="secret-realm-mode-label" htmlFor="secret-realm-mode-trigger" className="text-sm font-medium">秘境探险</label>
                   <DropdownMenu modal={false}>

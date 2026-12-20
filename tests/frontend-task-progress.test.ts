@@ -386,6 +386,25 @@ test('主任务选择只作用于新申请，历史日常和周胜各自按已�
   assert.equal(deriveTaskProgress(submitting).mainTask, 'arena_weekly');
 });
 
+test('十尾人柱力的执行、失败和完成状态独立于日常与周胜', () => {
+  for (const [status, errorCode] of [['running_daily'], ['failed', 'daily_timeout'], ['failed', 'daily_failed'], ['completed']] as const) {
+    const current = input(status);
+    current.view.task = { ...session, userOptions: { mainTask: 'team_raid', teamRaidMode: 'ten_tails',
+      equipmentStamina: true, secretRealmMode: 'all' } };
+    Object.assign(current.view.run!, { startedAt: at, secretRealmCompletedAt: at, errorCode });
+    const progress = deriveTaskProgress(current);
+    assert.equal(progress.mainTask, 'team_raid');
+    assert.doesNotMatch(JSON.stringify(progress), /日常|秘境|周胜|初步完成/);
+    assert.match(progress.steps[2].description, /团队副本/);
+    if (status === 'running_daily') assert.match(progress.steps[2].description, /十尾人柱力/);
+    if (status === 'completed') assert.equal(progress.tone, 'success');
+    if (status === 'failed') {
+      assert.equal(progress.tone, 'danger');
+      assert.match(progress.hint, errorCode === 'daily_timeout' ? /执行超时/ : /执行失败/);
+    }
+  }
+});
+
 test('周胜兼容旧执行失败与超时代码，失败仍然保留且不显示日常完成语义', () => {
   for (const errorCode of ['daily_failed', 'daily_timeout']) {
     const current = input('failed');

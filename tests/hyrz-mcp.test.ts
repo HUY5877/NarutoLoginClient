@@ -439,6 +439,22 @@ test('hyrz 申请保留幂等ID并报告已有任务的真实参数，不假称�
   assert.equal(submitted[0][3], 'android_wechat');
 });
 
+test('工具提交团本时只下发十尾人柱力，日常不能附带团本', async t => {
+  const deps = dependencies();
+  const submitted: unknown[] = [];
+  deps.events.create = async (...args) => {
+    submitted.push(args[2]);
+    return { ...task, userOptions: args[2] } as never;
+  };
+  const base = await fixture(t, deps);
+  const options = { equipmentStamina: true, secretRealmMode: 'all', mainTask: 'team_raid', teamRaidMode: 'ten_tails' };
+  const args = { userId, requestId, loginType: 'android_qq' };
+  const result = await call(base, 'request_qrcode', { ...args, userOptions: options });
+  assert.deepEqual(result.userOptions, options);
+  await call(base, 'request_qrcode', { ...args, userOptions: { ...options, mainTask: 'daily' } });
+  assert.deepEqual(submitted, [options]);
+});
+
 test('刷新工具在新旧协议复用原任务并规范化ID，不创建新申请或暴露旧图片', async t => {
   const deps = dependencies();
   const owner = 'abcdef00-abcd-4bcd-abcd-abcdef123456';

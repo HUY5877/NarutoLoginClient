@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { isRunTask, type RunTask, type TaskRun } from '@/lib/task-run';
 import { loginTypeLabels } from '../../shared/login-types';
 import { getMainTask } from '../../shared/user-options';
-import { mainTaskFailureMessage } from '@/lib/main-task';
+import { mainTaskFailureMessage, mainTaskTitle } from '@/lib/main-task';
 
 interface RecordItem { task: RunTask; run: TaskRun | null }
 
@@ -30,7 +30,7 @@ function duration(run: TaskRun | null) {
 
 function RecordFace({ task, run }: RecordItem) {
   const mainTask = getMainTask(task.userOptions);
-  const name = mainTask === 'arena_weekly' ? '决斗场周胜' : '日常任务';
+  const name = mainTaskTitle(mainTask);
   const failed = run ? ['failed', 'interrupted', 'expired'].includes(run.status) : task.status === 'failed';
   const status = run?.status === 'completed' ? 'done' : failed ? 'failed'
     : run?.status === 'queued' || !run && task.status === 'queued' ? 'queued'

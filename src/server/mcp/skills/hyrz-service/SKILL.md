@@ -43,7 +43,8 @@ description: 当用户询问火影忍者客户端、火影日常项目的 QQ 群
 3. 申请前明确登录平台及渠道；本轮或可信上下文已明确时直接申请，只补问缺少的信息，例如“安卓还是苹果？”或“QQ 还是微信？”。两项都缺时才问“安卓还是苹果，QQ 还是微信？”。未指定任务选项时沿用网页默认值，不为默认设置重复确认。
 
 - `request_qrcode({userId,requestId,loginType,userOptions?})` 会真正申请或复用任务。`loginType` 必须为 `android_qq`、`ios_qq`、`android_wechat`、`ios_wechat` 之一。
-- 可选 `userOptions`：`mainTask: daily|arena_weekly`、`equipmentStamina: boolean`、`secretRealmMode: once|all|skip`。省略时沿用网页默认值；用户指定其他设置时，说明工具实际支持的选项，不自创字段。
+- 可选的 `userOptions.mainTask` 支持日常 `daily`、决斗场周胜 `arena_weekly` 或团队副本 `team_raid`，一次只执行一项。默认执行日常。只有日常使用 `equipmentStamina: boolean` 和 `secretRealmMode: once|all|skip`。
+- 只有团队副本可传 `teamRaidMode: ten_tails`，目前仅开放十尾人柱力。首次开启消耗 1 张挑战券，重试只续打已开启的挑战。无奖励时跳过，不提供练习模式。用户指定其他副本时说明目前支持的选项。
 - `userId,taskId,requestId` 均为 UUID v4。前两者必须来自可信工具结果；`requestId` 由调用方新生成。同一次申请重试复用 `requestId`，新的申请才换 ID，避免重复提交。
 - 已有活动任务会复用；以返回的实际 `taskId,loginType,userOptions` 为准，不能声称新选项已经生效。
 - 提交成功后只调用一次 `get_qrcode_status({userId,taskId})` 获取同一账号的已知任务。工具每次检查账号有效且仍绑定本机器人，内部最多等待 120 秒，只返回 `success` 或 `error`，不需要 agent 轮询。旧会话中“最多查 5 次”“按 pollAfterMs 再查”的规则已失效；每次新的扫码申请都是一次提交、一次获取。

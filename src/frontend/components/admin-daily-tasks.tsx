@@ -52,7 +52,7 @@ export function AdminDailyTasks({ open, onOpenChange, onAccessLost, returnFocus 
   useEffect(() => { if (data && page !== data.page) setPage(data.page); }, [data?.page, page]);
   const dates = Array.from({ length: 7 }, (_, index) => new Date(Date.parse(today) - index * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
   const dateLabel = selectedDate === 'all' ? `${dates[6]} — ${today}` : selectedDate ?? today;
-  const taskLabel = mainTask === 'arena_weekly' ? '周胜' : '日常';
+  const taskLabel = { daily: '日常', arena_weekly: '周胜', team_raid: '团本' }[mainTask];
   function interruptionSubmitted(username: string) {
     setNotice(`已提交「${username}」的中断请求。执行端将在下一次状态更新时停止。`);
     reloadRuns();
@@ -80,6 +80,7 @@ export function AdminDailyTasks({ open, onOpenChange, onAccessLost, returnFocus 
             <SelectContent position="popper" align="start">
               <SelectItem value="daily" className="min-h-11 md:min-h-0">刷日常</SelectItem>
               <SelectItem value="arena_weekly" className="min-h-11 md:min-h-0">刷周胜</SelectItem>
+              <SelectItem value="team_raid" className="min-h-11 md:min-h-0">团队副本</SelectItem>
             </SelectContent>
           </Select>
         </div>
