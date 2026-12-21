@@ -449,7 +449,10 @@ test('main task selection preserves task options and session ownership', { skip:
         const panel = f.page.getByRole('tabpanel', { name: '团队副本', exact: true });
         assert.equal(await panel.getByRole('radio').count(), 1);
         assert.equal(await panel.getByRole('radio', { name: '十尾人柱力' }).isChecked(), true);
-        assert.doesNotMatch(await panel.innerText(), /秘境探险|自动刷取装备/);
+        const instructions = await panel.innerText();
+        assert.match(instructions, /只匹配进房.*失败后重新匹配.*不重复扣券/);
+        assert.doesNotMatch(instructions, /秘境探险|自动刷取装备|建队|创建队伍/);
+        assert.equal(await f.page.getByText(/识别到拉客广告立即退队.*久等不开团自动换房/).count(), 1);
         assert.deepEqual(loginCalls(f.state), []);
 
         async function checkLayout(state, width) {
@@ -478,7 +481,7 @@ test('main task selection preserves task options and session ownership', { skip:
           const now = new Date().toISOString();
           const after = url.searchParams.get('after') || '0-0';
           const logs = actionIndex === 0 && after === '0-0' ? [{ id: '1-0', level: 'INFO', time: now,
-            actionIndex: 0, actionTotal: 5, message: '十尾人柱力第 1/2 次重试，重新建队匹配' }] : [];
+            actionIndex: 0, actionTotal: 5, message: '十尾人柱力第 1/2 次重试，重新匹配进房' }] : [];
           return { task, run: { taskId, status, updatedAt: now, startedAt: status === 'running_daily' ? now : null,
             finishedAt: null, actionIndex, actionTotal: 5 }, logs, nextCursor: logs[0]?.id ?? after, hasMore: false, truncated: false };
         };
