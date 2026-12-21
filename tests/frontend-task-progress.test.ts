@@ -419,6 +419,13 @@ test('团本进度只统计明确的重试，匹配中退出广告房或久等�
   add(0, '十尾人柱力继续已开启的挑战');
   Object.assign(current.view.run!, { actionIndex: 4 });
   assert.match(deriveTaskProgress(current).hint, /第 2\/2 次重试 · 第三阶段/);
+  add(0, '十尾人柱力组队第 2/2 次重试，重新匹配进房');
+  Object.assign(current.view.run!, { actionIndex: 1 });
+  assert.match(deriveTaskProgress(current).hint, /组队第 2\/2 次重试 · 组队匹配/);
+  add(0, '十尾人柱力战斗第 1/2 次重试，重新匹配进房');
+  add(1, '十尾人柱力识别到拉客广告，退出当前队伍');
+  Object.assign(current.view.run!, { actionIndex: 4 });
+  assert.match(deriveTaskProgress(current).hint, /战斗第 1\/2 次重试 · 第三阶段/);
   current.view.task = session;
   assert.doesNotMatch(deriveTaskProgress(current).hint, /重试|第三阶段/);
 });

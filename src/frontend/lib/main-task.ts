@@ -23,7 +23,7 @@ export function teamRaidStep(task: MainTask, run: TaskRun | null, logs: RunLog[]
   for (let i = logs.length - 1; i >= 0; i--) {
     const log = logs[i];
     if (log.actionIndex !== 0 || log.actionTotal !== run.actionTotal) continue;
-    const retry = /^十尾人柱力(第 \d+\/\d+ 次重试)/.exec(log.message);
+    const retry = /^十尾人柱力((?:组队|战斗)?第 \d+\/\d+ 次重试)/.exec(log.message);
     if (retry) return `${retry[1]} · ${stage}`;
   }
   return stage;
