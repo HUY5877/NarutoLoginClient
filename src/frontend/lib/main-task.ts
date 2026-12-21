@@ -19,7 +19,7 @@ export function teamRaidStep(task: MainTask, run: TaskRun | null, logs: RunLog[]
     || run.actionTotal !== raidSteps.length - 1 || run.actionIndex === undefined) return;
   const stage = raidSteps[run.actionIndex];
   if (!stage) return;
-  // 只有重建房间才有重试日志。同一间房内补人、复活、进度回退都不计次。
+  // 只统计执行端明确报告的重试。匹配期间退出广告房或等待超时换房不单独计次。
   for (let i = logs.length - 1; i >= 0; i--) {
     const log = logs[i];
     if (log.actionIndex !== 0 || log.actionTotal !== run.actionTotal) continue;

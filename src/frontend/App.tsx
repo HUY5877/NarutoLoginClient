@@ -476,7 +476,7 @@ export default function App() {
                     <strong>十尾人柱力</strong>
                     <span>6 人 · 150 级</span>
                   </label>
-                  <p id="team-raid-help">首次开启消耗 1 张挑战券。失败后自动重新组队，不重复扣券。无奖励时跳过。</p>
+                  <p id="team-raid-help">首次开启消耗 1 张挑战券。只匹配进房，失败后重新匹配，不重复扣券。无奖励时跳过。</p>
                 </fieldset>
               )}
               {auth.user && mainTask === 'daily' && (

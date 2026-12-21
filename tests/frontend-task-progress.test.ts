@@ -401,7 +401,7 @@ test('团本展示当前组队或战斗阶段，退房重试可以回到准备�
   assert.doesNotMatch(deriveTaskProgress(current).hint, /组队匹配|通关结算/);
 });
 
-test('团本进度显示最后一次换房的次数，原房补位不算重试', () => {
+test('团本进度只统计明确的重试，匹配中退出广告房或久等换房不计次', () => {
   const current = input('running_daily');
   current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
     mainTask: 'team_raid', teamRaidMode: 'ten_tails' } };
@@ -409,12 +409,13 @@ test('团本进度显示最后一次换房的次数，原房补位不算重试',
   const add = (actionIndex: number, message: string) => current.view.logs.push({
     id: `${current.view.logs.length + 1}-0`, level: 'INFO', time: at, message, actionIndex, actionTotal: 5,
   });
-  add(1, '十尾人柱力准备中断，继续匹配补位');
+  add(1, '十尾人柱力识别到拉客广告，退出当前队伍');
+  add(1, '十尾人柱力正在匹配，等待加入队伍');
   assert.doesNotMatch(deriveTaskProgress(current).hint, /重试/);
-  add(0, '十尾人柱力第 1/2 次重试，重新建队匹配');
-  add(1, '十尾人柱力准备中断，继续匹配补位');
+  add(0, '十尾人柱力第 1/2 次重试，重新匹配进房');
+  add(1, '十尾人柱力满员后等了 15 秒仍未开团，退出当前队伍');
   assert.match(deriveTaskProgress(current).hint, /第 1\/2 次重试 · 组队匹配/);
-  add(0, '十尾人柱力第 2/2 次重试，重新建队匹配');
+  add(0, '十尾人柱力第 2/2 次重试，重新匹配进房');
   add(0, '十尾人柱力继续已开启的挑战');
   Object.assign(current.view.run!, { actionIndex: 4 });
   assert.match(deriveTaskProgress(current).hint, /第 2\/2 次重试 · 第三阶段/);
