@@ -2,8 +2,15 @@ export const secretRealmModes = ['once', 'all', 'skip'] as const;
 export type SecretRealmMode = typeof secretRealmModes[number];
 export const mainTasks = ['daily', 'arena_weekly', 'team_raid'] as const;
 export type MainTask = typeof mainTasks[number];
-export const teamRaidModes = ['ten_tails'] as const;
+export const teamRaidModes = ['shinobi_war', 'tailed_beasts', 'ten_tails', 'limbo'] as const;
 export type TeamRaidMode = typeof teamRaidModes[number];
+export const defaultRaidMode: TeamRaidMode = 'ten_tails';
+export const teamRaids = {
+  shinobi_war: { name: '忍界大战', level: 130, practice: true },
+  tailed_beasts: { name: '尾兽战场', level: 140, practice: true },
+  ten_tails: { name: '十尾人柱力', level: 150, practice: false },
+  limbo: { name: '轮墓边狱', level: 160, practice: false },
+} as const;
 
 /** All user-selected task options travel together in this JSON object. */
 export interface UserOptions {
@@ -27,7 +34,7 @@ export function isMainTask(value: unknown): value is MainTask {
 export function withMainTask(options: UserOptions, mainTask: MainTask): UserOptions {
   const { equipmentStamina, secretRealmMode } = options;
   return { equipmentStamina, secretRealmMode, mainTask,
-    ...(mainTask === 'team_raid' ? { teamRaidMode: teamRaidModes[0] } : {}) };
+    ...(mainTask === 'team_raid' ? { teamRaidMode: options.teamRaidMode ?? defaultRaidMode } : {}) };
 }
 
 /** Missing options on older requests keep the original daily-task behavior. */
@@ -38,8 +45,9 @@ export function parseUserOptions(value: unknown): UserOptions | null {
   const selected = value as Record<string, unknown>;
   const hasMainTask = Object.hasOwn(selected, 'mainTask');
   if (hasMainTask && !isMainTask(selected.mainTask)) return null;
-  if (Object.hasOwn(selected, 'teamRaidMode')
-    && (!hasMainTask || selected.mainTask !== 'team_raid' || selected.teamRaidMode !== 'ten_tails')) return null;
+  const hasRaid = Object.hasOwn(selected, 'teamRaidMode');
+  if (hasRaid && (!hasMainTask || selected.mainTask !== 'team_raid'
+    || !teamRaidModes.includes(selected.teamRaidMode as TeamRaidMode))) return null;
   const equipmentStamina = selected.equipmentStamina === undefined
     ? DEFAULT_USER_OPTIONS.equipmentStamina : selected.equipmentStamina;
   if (typeof equipmentStamina !== 'boolean') return null;
@@ -51,5 +59,7 @@ export function parseUserOptions(value: unknown): UserOptions | null {
   if (typeof mode !== 'string' || !secretRealmModes.includes(mode as SecretRealmMode)) return null;
   if (hasMode && hasLegacy && mode !== legacyMode) return null;
   const options = { equipmentStamina, secretRealmMode: mode as SecretRealmMode };
-  return hasMainTask ? withMainTask(options, selected.mainTask as MainTask) : options;
+  if (!hasMainTask) return options;
+  if (hasRaid) return { ...options, mainTask: 'team_raid', teamRaidMode: selected.teamRaidMode as TeamRaidMode };
+  return withMainTask(options, selected.mainTask as MainTask);
 }

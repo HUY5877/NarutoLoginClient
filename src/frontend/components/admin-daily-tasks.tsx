@@ -6,6 +6,7 @@ import type { MainTask } from '../../shared/user-options';
 import { useAdminDailyTasks } from '@/hooks/use-admin-daily-tasks';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { adminTaskStatusLabel, formatAdminDate } from '@/lib/admin';
+import { raidTitle } from '@/lib/main-task';
 import { AdminError, AdminLoading, AdminPagination } from '@/components/admin-common';
 import { AdminTaskLogDetails } from '@/components/admin-task-log-details';
 import { AdminTaskInterrupt } from '@/components/admin-task-interrupt';
@@ -103,6 +104,7 @@ export function AdminDailyTasks({ open, onOpenChange, onAccessLost, returnFocus 
             <TableBody>{data.items.map(task => <TableRow key={task.id}>
               <TableCell className="max-w-44 py-4 pl-4">
                 <div className="truncate font-medium" title={task.note?.trim() || task.username}>{task.note?.trim() || task.username}</div>
+                {task.mainTask === 'team_raid' && <span className="text-xs text-muted-foreground">{raidTitle(task.userOptions)}</span>}
               </TableCell>
               <TableCell className="whitespace-nowrap text-xs">{loginTypeLabels[task.loginType ?? DEFAULT_LOGIN_TYPE]}</TableCell>
               <TableCell className="whitespace-nowrap text-xs tabular-nums">{formatAdminDate(task.requestedAt)}</TableCell>
@@ -122,6 +124,12 @@ export function AdminDailyTasks({ open, onOpenChange, onAccessLost, returnFocus 
               <TaskStatus status={task.status} mainTask={task.mainTask} loading={statusLoading} className="shrink-0" />
             </div>
             <dl className="space-y-2 text-xs leading-5">
+              {task.mainTask === 'team_raid' && (
+                <div className="flex justify-between gap-2">
+                  <dt className="text-muted-foreground">团队副本</dt>
+                  <dd>{raidTitle(task.userOptions)}</dd>
+                </div>
+              )}
               <div className="grid grid-cols-[4rem_minmax(0,1fr)] gap-2">
                 <dt className="text-muted-foreground">登录渠道</dt>
                 <dd className="text-right">{loginTypeLabels[task.loginType ?? DEFAULT_LOGIN_TYPE]}</dd>

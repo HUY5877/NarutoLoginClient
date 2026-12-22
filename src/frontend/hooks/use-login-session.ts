@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { loginFailure } from '../../shared/task-errors';
-import { DEFAULT_USER_OPTIONS, mainTasks, parseUserOptions, secretRealmModes, withMainTask, type MainTask, type SecretRealmMode, type UserOptions } from '../../shared/user-options';
+import { DEFAULT_USER_OPTIONS, mainTasks, parseUserOptions, secretRealmModes, withMainTask,
+  type MainTask, type SecretRealmMode, type TeamRaidMode, type UserOptions } from '../../shared/user-options';
 import { DEFAULT_LOGIN_TYPE, parseLoginType, type LoginType } from '../../shared/login-types';
 import { expireLoginSession } from '../lib/login-expiry';
 import { isRunTerminal, type RunStatus, type RunTask, type TaskRun } from '../lib/task-run';
@@ -557,6 +558,10 @@ export function useLoginSession(userId: string | null, onUnauthorized: () => voi
     },
     setEquipmentStamina: (equipmentStamina: boolean) => {
       if (canEditUserOptions && !runningRef.current) setUserOptions(previous => ({ ...previous, equipmentStamina }));
+    },
+    setTeamRaid: (teamRaidMode: TeamRaidMode) => {
+      if (!canEditUserOptions || runningRef.current) return;
+      setUserOptions(previous => previous.mainTask === 'team_raid' ? { ...previous, teamRaidMode } : previous);
     },
     setSecretRealmMode: (secretRealmMode: SecretRealmMode) => {
       if (canEditUserOptions && !runningRef.current && secretRealmModes.includes(secretRealmMode)) {

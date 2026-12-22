@@ -30,7 +30,7 @@ function duration(run: TaskRun | null) {
 
 function RecordFace({ task, run }: RecordItem) {
   const mainTask = getMainTask(task.userOptions);
-  const name = mainTaskTitle(mainTask);
+  const name = mainTaskTitle(mainTask, task.userOptions);
   const failed = run ? ['failed', 'interrupted', 'expired'].includes(run.status) : task.status === 'failed';
   const status = run?.status === 'completed' ? 'done' : failed ? 'failed'
     : run?.status === 'queued' || !run && task.status === 'queued' ? 'queued'

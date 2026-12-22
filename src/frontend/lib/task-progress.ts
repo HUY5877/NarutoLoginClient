@@ -3,8 +3,8 @@ import { emptyTaskRun, type TaskRun, type TaskRunView } from './task-run';
 import { taskFailureMessage } from '../../shared/task-errors';
 import { DEFAULT_LOGIN_TYPE, loginScanApp } from '../../shared/login-types';
 import { deriveDailyCompletion } from './daily-completion';
-import { getMainTask, type MainTask } from '../../shared/user-options';
-import { isSkippedTeamRaid, mainTaskFailureMessage, teamRaidStep } from './main-task';
+import { getMainTask, type MainTask, type UserOptions } from '../../shared/user-options';
+import { isSkippedTeamRaid, mainTaskFailureMessage, raidTitle, teamRaidSkipHint, teamRaidStep } from './main-task';
 
 export type StepState = 'pending' | 'active' | 'completed' | 'failed';
 export interface ProgressStep {
@@ -20,6 +20,7 @@ export interface ProgressInput {
   view: TaskRunView;
   awaitingSubmission?: boolean;
   mainTask?: MainTask;
+  userOptions?: UserOptions;
 }
 export function hasGameAuthorization(run: TaskRun | null): boolean {
   return Boolean(run && (run.authorizedAt || run.startedAt || ['finishing_login', 'running_daily'].includes(run.status)));
@@ -52,10 +53,11 @@ export function deriveTaskProgress(input: ProgressInput) {
   const run = view.run && view.task?.id === view.run.taskId ? view.run : null;
   const mainTask = view.task ? getMainTask(view.task.userOptions)
     : session ? getMainTask(session.userOptions) : input.mainTask ?? 'daily';
+  const options = view.task?.userOptions ?? session?.userOptions ?? input.userOptions;
   const { taskName, shortName, statusName, completed } = {
     daily: { taskName: '日常任务', shortName: '日常', statusName: '脚本', completed: '本次日常已完成' },
     arena_weekly: { taskName: '决斗场周胜任务', shortName: '周胜任务', statusName: '周胜任务', completed: '本次周胜已完成' },
-    team_raid: { taskName: '团队副本「十尾人柱力」', shortName: '团队副本', statusName: '团队副本', completed: '本次团队副本任务已结束' },
+    team_raid: { taskName: `团队副本「${raidTitle(options)}」`, shortName: '团队副本', statusName: '团队副本', completed: '本次团队副本任务已结束' },
   }[mainTask];
   const steps: ProgressStep[] = [
     { id: 'submission', title: '申请任务', state: task ? 'completed' : resolving ? 'active' : 'pending',
@@ -85,7 +87,7 @@ export function deriveTaskProgress(input: ProgressInput) {
     if (run.status === 'completed') {
       const skipped = isSkippedTeamRaid(mainTask, run);
       script.state = 'completed';
-      script.description = skipped ? '本次未开团，可在执行日志中查看原因。' : completed;
+      script.description = skipped ? teamRaidSkipHint(view.logs) : completed;
       summary = skipped ? '本次团本已跳过' : '任务已完成'; tone = 'success'; hint = script.description;
     } else if (initialCompletion) {
       script.state = initialCompletion.state;

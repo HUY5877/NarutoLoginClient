@@ -44,7 +44,8 @@ description: 当用户询问火影忍者客户端、火影日常项目的 QQ 群
 
 - `request_qrcode({userId,requestId,loginType,userOptions?})` 会真正申请或复用任务。`loginType` 必须为 `android_qq`、`ios_qq`、`android_wechat`、`ios_wechat` 之一。
 - 可选的 `userOptions.mainTask` 支持日常 `daily`、决斗场周胜 `arena_weekly` 或团队副本 `team_raid`，一次只执行一项。默认执行日常。只有日常使用 `equipmentStamina: boolean` 和 `secretRealmMode: once|all|skip`。
-- 只有团队副本可传 `teamRaidMode: ten_tails`，目前仅开放十尾人柱力。首次开启消耗 1 张挑战券，重试只续打已开启的挑战。无奖励时跳过，不提供练习模式。用户指定其他副本时说明目前支持的选项。
+- 只有团队副本可传 `teamRaidMode`。十尾人柱力 `ten_tails`（150 级，省略时默认）和轮墓边狱 `limbo`（160 级）首次开启消耗 1 张挑战券，失败后只续打已开启的挑战，无奖励时跳过。
+- 忍界大战 `shinobi_war`（130 级）和尾兽战场 `tailed_beasts`（140 级）固定为修罗无奖励练习，不能改难度。出现扣券提示会取消。用户指定未开放副本时告知可选项，不能改选其他副本代为提交。
 - `userId,taskId,requestId` 均为 UUID v4。前两者必须来自可信工具结果；`requestId` 由调用方新生成。同一次申请重试复用 `requestId`，新的申请才换 ID，避免重复提交。
 - 已有活动任务会复用；以返回的实际 `taskId,loginType,userOptions` 为准，不能声称新选项已经生效。
 - 提交成功后只调用一次 `get_qrcode_status({userId,taskId})` 获取同一账号的已知任务。工具每次检查账号有效且仍绑定本机器人，内部最多等待 120 秒，只返回 `success` 或 `error`，不需要 agent 轮询。旧会话中“最多查 5 次”“按 pollAfterMs 再查”的规则已失效；每次新的扫码申请都是一次提交、一次获取。

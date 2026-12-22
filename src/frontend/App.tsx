@@ -77,7 +77,8 @@ import { deriveTaskProgress, hasCapturedScan, hasGameAuthorization, selectProgre
 import { isRunTerminal } from '@/lib/task-run';
 import { deriveDailyCompletion } from '@/lib/daily-completion';
 import { villageCopy } from '@/lib/village-copy';
-import { DEFAULT_USER_OPTIONS, getMainTask, parseUserOptions, type SecretRealmMode } from '../shared/user-options';
+import { DEFAULT_USER_OPTIONS, defaultRaidMode, getMainTask, parseUserOptions,
+  teamRaidModes, teamRaids, type SecretRealmMode } from '../shared/user-options';
 import { DEFAULT_LOGIN_TYPE, loginTypes, loginTypeLabels, loginScanApp, parseLoginType } from '../shared/login-types';
 
 const secretRealmChoices: Array<{ value: SecretRealmMode; title: string }> = [
@@ -160,6 +161,7 @@ export default function App() {
     userOptions,
     canEditUserOptions,
     setMainTask,
+    setTeamRaid,
     setEquipmentStamina,
     setSecretRealmMode,
     loginType,
@@ -205,17 +207,19 @@ export default function App() {
   const displayedUserOptions = restoringAuthorizedRun
     ? parseUserOptions(visibleRun.task?.userOptions) ?? DEFAULT_USER_OPTIONS : userOptions;
   const mainTask = getMainTask(displayedUserOptions);
+  const raidMode = displayedUserOptions.teamRaidMode ?? defaultRaidMode;
+  const raid = teamRaids[raidMode];
   const taskDescription = {
     daily: auth.user ? villageCopy.workbench : villageCopy.visitor,
     arena_weekly: villageCopy.arena,
-    team_raid: villageCopy.teamRaid,
+    team_raid: auth.user ? villageCopy.teamRaid : '登录后可选忍界大战、尾兽战场修罗练习，或挑战十尾人柱力、轮墓边狱。',
   }[mainTask];
   const canEditShownOptions = canEditUserOptions && !restoringAuthorizedRun;
   const displayedLoginType = restoringAuthorizedRun ? parseLoginType(visibleRun.task?.loginType) ?? DEFAULT_LOGIN_TYPE : loginType;
   const scanApp = loginScanApp(displayedLoginType);
   const ready = progressInput.qrReady && !scanComplete;
   const qrPending = pending && !scanComplete;
-  const progress = deriveTaskProgress({ ...progressInput, qrReady: ready, mainTask });
+  const progress = deriveTaskProgress({ ...progressInput, qrReady: ready, mainTask, userOptions: displayedUserOptions });
   const ended = !pending && !canRetryQuery && (
     terminalRun || (!authorizedRun && (phase === 'expired' || phase === 'failed'))
   );
@@ -231,7 +235,7 @@ export default function App() {
   const ResultIcon = resultTone === 'success' ? Check : resultExpired ? TimerOff : CircleAlert;
   const secretRealmTitle = secretRealmChoices.find(choice => choice.value === displayedUserOptions.secretRealmMode)!.title;
   const settingsPreview = [
-    mainTaskTitle(mainTask), loginTypeLabels[displayedLoginType],
+    mainTaskTitle(mainTask, displayedUserOptions), loginTypeLabels[displayedLoginType],
     ...(mainTask === 'daily' ? [displayedUserOptions.equipmentStamina ? '已开启自动刷取装备' : '已停止自动刷取装备', secretRealmTitle] : []),
   ].join(' · ');
   useEffect(() => {
@@ -333,9 +337,9 @@ export default function App() {
                   <span className="task-result-icon"><ResultIcon aria-hidden="true" /></span>
                   <h3>{progress.summary}</h3>
                   {resultTask && <p className="task-result-meta">
-                    {mainTaskTitle(progress.mainTask)} · {loginTypeLabels[parseLoginType(resultTask.loginType) ?? DEFAULT_LOGIN_TYPE]}
+                    {mainTaskTitle(progress.mainTask, resultTask.userOptions)} · {loginTypeLabels[parseLoginType(resultTask.loginType) ?? DEFAULT_LOGIN_TYPE]}
                   </p>}
-                  {(resultTone !== 'success' || !hasGameAuthorization(currentRun)) &&
+                  {(resultTone !== 'success' || !hasGameAuthorization(currentRun) || progress.mainTask === 'team_raid') &&
                     <p className="task-result-detail">{progress.hint}</p>}
                 </section>
               ) : !qrDialogOpen && !ready && !canRetryQuery && (phase !== 'idle' || scanComplete) && (
@@ -470,13 +474,22 @@ export default function App() {
               {auth.user && mainTask === 'team_raid' && (
                 <fieldset className="team-raid-options" disabled={auth.busy || !canEditShownOptions}>
                   <legend>选择副本</legend>
-                  <label>
-                    <input type="radio" name="team-raid" value={displayedUserOptions.teamRaidMode}
-                      checked readOnly aria-label="十尾人柱力" aria-describedby="team-raid-help" />
-                    <strong>十尾人柱力</strong>
-                    <span>6 人 · 150 级</span>
-                  </label>
-                  <p id="team-raid-help">首次开启消耗 1 张挑战券。只匹配进房，失败后重新匹配，不重复扣券。无奖励时跳过。</p>
+                  <div className="raid-grid">
+                    {teamRaidModes.map(mode => {
+                      const { name, level, practice } = teamRaids[mode];
+                      return (
+                        <label key={mode}>
+                          <input type="radio" name="team-raid" value={mode} checked={raidMode === mode}
+                            onChange={() => setTeamRaid(mode)} aria-label={name} aria-describedby={`raid-${mode}`} />
+                          <strong>{name}</strong>
+                          <span id={`raid-${mode}`}>{level} 级 · {practice ? '修罗练习' : '6 人挑战'}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <p id="team-raid-help" aria-live="polite">{raid.practice
+                    ? '仅匹配 12 人修罗，无奖励，不消耗挑战券。遇到扣券提示会取消并返回主页。'
+                    : '首次开启消耗 1 张挑战券。只匹配进房，失败后重新匹配，不重复扣券。无奖励时跳过。'}</p>
                 </fieldset>
               )}
               {auth.user && mainTask === 'daily' && (

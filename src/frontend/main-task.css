@@ -130,14 +130,27 @@
 .login-card[data-behind-qr] .run-options > .login-channel { margin-top: 0; }
 .run-options > .equipment-options { margin-top: .85rem; }
 .run-options > .secret-realm-options { margin-top: 1.05rem; }
-.team-raid-options { margin-top: 1rem; font-size: .8125rem; }
+.team-raid-options { margin-top: 1rem; min-width: 0; width: 100%; font-size: .8125rem; }
 .team-raid-options legend { margin-bottom: .45rem; font-weight: 600; color: #e8e0cf; }
-.team-raid-options label {
-  display: flex; align-items: center; gap: .6rem; padding: .8rem .75rem;
-  border: 1px solid #e8c89173; border-radius: .5rem; background: #e8c8910f;
+.raid-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+.raid-grid label {
+  display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .16rem .45rem;
+  padding: .55rem .65rem; border: 1px solid #e8c89133; border-radius: .5rem; background: #130f0c42;
 }
-.team-raid-options input { accent-color: var(--scene-gold); }
-.team-raid-options label span { margin-left: auto; color: var(--scene-gold); font-size: .75rem; }
+.team-raid-options:enabled label { cursor: pointer; }
+.team-raid-options:enabled label:hover { border-color: #e8c89188; }
+.team-raid-options label:has(:checked) { background: #e8c89114; border-color: var(--scene-gold); color: var(--scene-gold); }
+.team-raid-options label:has(:focus-visible) { outline: 2px solid var(--scene-gold); outline-offset: 2px; }
+.team-raid-options input {
+  appearance: none; width: .82rem; height: .82rem; margin: 0; border-radius: 50%;
+  border: 1px solid #eee3ce85; background: transparent; color: var(--scene-gold);
+}
+.team-raid-options input:checked { border-color: currentColor; background: radial-gradient(currentColor 40%, transparent 48%); }
+.raid-grid span { grid-column: 1 / -1; color: var(--scene-muted); font-size: .72rem; }
+@media (max-width: 390px) {
+  .raid-grid label { padding: .5rem .4rem; column-gap: .3rem; }
+  .raid-grid span { font-size: .6875rem; }
+}
 .team-raid-options p { margin-top: .55rem; color: var(--scene-muted); line-height: 1.65; font-size: .75rem; }
 .run-options > :is(.login-channel, .secret-realm-options) > label { display: block; margin-bottom: .45rem; font-size: .8125rem; font-weight: 600; color: #e8e0cf; }
 .run-options .login-channel-trigger { min-height: 3.1rem; height: auto; padding: .55rem .75rem; border: 1px solid #f6e6c829; border-radius: .5rem; color: var(--scene-ivory); background: #fff5dd0d; box-shadow: none; }

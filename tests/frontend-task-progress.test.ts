@@ -401,6 +401,22 @@ test('团本展示当前组队或战斗阶段，退房重试可以回到准备�
   assert.doesNotMatch(deriveTaskProgress(current).hint, /组队匹配|通关结算/);
 });
 
+test('忍界大战第四阶段和通关分开显示，练习扣券取消显示跳过', () => {
+  const current = input('running_daily');
+  current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+    mainTask: 'team_raid', teamRaidMode: 'shinobi_war' } };
+  Object.assign(current.view.run!, { actionIndex: 5, actionTotal: 6 });
+  current.view.logs.push({ id: '1-0', level: 'INFO', time: at, actionIndex: 0, actionTotal: 6,
+    message: '忍界大战战斗第 1/2 次重试，重新匹配进房' });
+  assert.equal(deriveTaskProgress(current).hint, '团队副本「忍界大战 · 修罗练习」 · 战斗第 1/2 次重试 · 第四阶段');
+  Object.assign(current.view.run!, { actionIndex: 6 });
+  assert.match(deriveTaskProgress(current).hint, /通关结算/);
+  Object.assign(current.view.run!, { status: 'completed', actionIndex: 0 });
+  current.view.logs[0].message = '忍界大战检测到扣券提示，跳过本次练习，取消并返回';
+  assert.equal(deriveTaskProgress(current).summary, '本次团本已跳过');
+  assert.match(deriveTaskProgress(current).hint, /已取消，未消耗挑战券/);
+});
+
 test('团本进度只统计明确的重试，匹配中退出广告房或久等换房不计次', () => {
   const current = input('running_daily');
   current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
@@ -428,6 +444,25 @@ test('团本进度只统计明确的重试，匹配中退出广告房或久等�
   assert.match(deriveTaskProgress(current).hint, /战斗第 1\/2 次重试 · 第三阶段/);
   current.view.task = session;
   assert.doesNotMatch(deriveTaskProgress(current).hint, /重试|第三阶段/);
+});
+
+test('跳过的团本按执行端记录解释原因，不把缺少日志当作无券', () => {
+  const current = input('completed');
+  current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+    mainTask: 'team_raid', teamRaidMode: 'limbo' } };
+  Object.assign(current.view.run!, { actionIndex: 0, actionTotal: 5 });
+  assert.match(deriveTaskProgress(current).hint, /执行日志/);
+  for (const [message, hint] of [
+    ['轮墓边狱未确认有剩余挑战券，跳过', /未能确认有剩余挑战券/],
+    ['轮墓边狱今日已无奖励，取消并返回', /没有奖励，已取消/],
+    ['轮墓边狱不允许本次扣券，取消并返回', /未再次消耗挑战券/],
+    ['剩余时间不足，跳过轮墓边狱', /剩余时间不足/],
+  ] as const) {
+    current.view.logs.push({ id: current.view.logs.length + '-0', time: at, level: 'INFO', actionIndex: 0, actionTotal: 5, message });
+    assert.match(deriveTaskProgress(current).hint, hint);
+  }
+  Object.assign(current.view.run!, { actionIndex: 5 });
+  assert.doesNotMatch(deriveTaskProgress(current).hint, /剩余时间|未开团|挑战券/);
 });
 
 test('只有在准备阶段正常结束的团本显示已跳过，失败和领奖不显示跳过', () => {

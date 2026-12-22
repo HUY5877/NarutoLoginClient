@@ -202,7 +202,12 @@ test('刷新二维码沿用三种秘境选择，旧会话默认为全部刷取�
   }
 });
 
-for (const selection of [{ mainTask: 'arena_weekly' }, { mainTask: 'team_raid', teamRaidMode: 'ten_tails' }] as const)
+for (const selection of [
+  { mainTask: 'arena_weekly' }, { mainTask: 'team_raid', teamRaidMode: 'ten_tails' },
+  { mainTask: 'team_raid', teamRaidMode: 'limbo' },
+  { mainTask: 'team_raid', teamRaidMode: 'shinobi_war' },
+  { mainTask: 'team_raid', teamRaidMode: 'tailed_beasts' },
+] as const)
 test(`${selection.mainTask} 沿用原队列和 Redis key，提交、会话恢复及刷新保留首次选择`, async () => {
   const userOptions = { ...task.userOptions, ...selection };
   const service = new TaskService(config, () => driver({

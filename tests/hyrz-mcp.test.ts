@@ -439,7 +439,7 @@ test('hyrz 申请保留幂等ID并报告已有任务的真实参数，不假称�
   assert.equal(submitted[0][3], 'android_wechat');
 });
 
-test('工具提交团本时只下发十尾人柱力，日常不能附带团本', async t => {
+test('工具只下发四档团本，拒绝指定难度、跨类型和额外扣券参数', async t => {
   const deps = dependencies();
   const submitted: unknown[] = [];
   deps.events.create = async (...args) => {
@@ -449,10 +449,21 @@ test('工具提交团本时只下发十尾人柱力，日常不能附带团本',
   const base = await fixture(t, deps);
   const options = { equipmentStamina: true, secretRealmMode: 'all', mainTask: 'team_raid', teamRaidMode: 'ten_tails' };
   const args = { userId, requestId, loginType: 'android_qq' };
-  const result = await call(base, 'request_qrcode', { ...args, userOptions: options });
-  assert.deepEqual(result.userOptions, options);
-  await call(base, 'request_qrcode', { ...args, userOptions: { ...options, mainTask: 'daily' } });
-  assert.deepEqual(submitted, [options]);
+  const valid = [options, { ...options, teamRaidMode: 'limbo' },
+    { ...options, teamRaidMode: 'shinobi_war' },
+    { ...options, teamRaidMode: 'tailed_beasts' }];
+  for (const userOptions of valid) {
+    const result = await call(base, 'request_qrcode', { ...args, userOptions });
+    assert.deepEqual(result.userOptions, userOptions);
+  }
+  for (const userOptions of [{ ...options, mainTask: 'daily' }, { ...options, teamRaidMode: 'shinobi_war', teamRaidDifficulty: 'normal' },
+    { ...options, teamRaidMode: 'pain' }, { ...options, teamRaidMode: 'shinobi_war', paid: true }]) {
+    const response = await payload(await rpc(base, 'tools/call', {
+      name: 'request_qrcode', arguments: { ...args, userOptions },
+    }));
+    assert.ok(response.result, JSON.stringify(response));
+  }
+  assert.deepEqual(submitted, valid);
 });
 
 test('刷新工具在新旧协议复用原任务并规范化ID，不创建新申请或暴露旧图片', async t => {

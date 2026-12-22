@@ -62,7 +62,7 @@ test('主任务显式选择原样保留，旧请求和记录缺省继续刷日�
   }
 });
 
-test('团本只允许十尾人柱力，切换任务清除团本选择并保留日常偏好', () => {
+test('旧团本默认十尾人柱力，切换任务清除团本选择并保留日常偏好', () => {
   const prefs = { equipmentStamina: false, secretRealmMode: 'skip' as const };
   const raid = withMainTask(prefs, 'team_raid');
   assert.deepEqual(raid, { ...prefs, mainTask: 'team_raid', teamRaidMode: 'ten_tails' });
@@ -72,8 +72,21 @@ test('团本只允许十尾人柱力，切换任务清除团本选择并保留�
     assert.equal(parseUserOptions({ ...raid, mainTask }), null);
   }
   assert.equal(parseUserOptions({ teamRaidMode: 'ten_tails' }), null);
-  for (const teamRaidMode of [null, '', 'other', 'skip', true, 1, [], {}]) {
+  for (const teamRaidMode of [null, '', 'other', 'pain', 'skip', true, 1, [], {}]) {
     assert.equal(parseUserOptions({ ...raid, teamRaidMode }), null);
+  }
+});
+
+test('团本只接受选关，不接收改难度和扣券的参数', () => {
+  for (const teamRaidMode of ['shinobi_war', 'tailed_beasts', 'ten_tails', 'limbo'] as const) {
+    const options = { ...DEFAULT_USER_OPTIONS, mainTask: 'team_raid' as const, teamRaidMode };
+    assert.deepEqual(parseUserOptions(options), options);
+    assert.equal(isRunTask({ ...task, userOptions: options }), true);
+    assert.deepEqual(withMainTask(options, 'team_raid'), options);
+    assert.deepEqual(withMainTask(options, 'daily'), { ...DEFAULT_USER_OPTIONS, mainTask: 'daily' });
+    assert.equal(parseUserOptions({ ...options, teamRaidDifficulty: 'normal' }), null);
+    assert.equal(parseUserOptions({ ...options, practice: false }), null);
+    assert.equal(parseUserOptions({ ...options, paid: true }), null);
   }
 });
 
