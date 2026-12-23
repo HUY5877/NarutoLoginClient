@@ -465,6 +465,31 @@ test('跳过的团本按执行端记录解释原因，不把缺少日志当作�
   assert.doesNotMatch(deriveTaskProgress(current).hint, /剩余时间|未开团|挑战券/);
 });
 
+test('团本入口不可用时只提示所选副本的等级要求，不推断玩家等级', () => {
+  for (const [teamRaidMode, name, level, reason] of [
+    ['shinobi_war', '忍界大战', 130, '未能选中'],
+    ['tailed_beasts', '尾兽战场', 140, '未在列表中显示'],
+    ['ten_tails', '十尾人柱力', 150, '未能开启挑战'],
+    ['limbo', '轮墓边狱', 160, '未在列表中显示'],
+  ] as const) {
+    const current = input('completed');
+    current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+      mainTask: 'team_raid', teamRaidMode } };
+    const actionTotal = teamRaidMode === 'shinobi_war' ? 6 : 5;
+    Object.assign(current.view.run!, { actionIndex: 0, actionTotal });
+    const message = `${name}${reason}，跳过本次团本。请确认角色已达 ${level} 级并已解锁该副本`;
+    current.view.logs.push({ id: '1-0', time: at, level: 'INFO', actionIndex: 1, actionTotal, message });
+    current.view.logs.push({ id: '2-0', time: at, level: 'INFO', actionIndex: 0, actionTotal,
+      message: '佩恩入侵未能选中，跳过本次团本' });
+    assert.match(deriveTaskProgress(current).hint, /执行日志/);
+    current.view.logs.push({ id: '3-0', time: at, level: 'INFO', actionIndex: 0, actionTotal, message });
+    const result = deriveTaskProgress(current);
+    assert.equal(result.summary, '本次团本已跳过');
+    assert.match(result.hint, new RegExp(`${name}.*${level} 级.*未消耗挑战券`));
+    assert.doesNotMatch(result.hint, /等级不足|角色未达到|已通关/);
+  }
+});
+
 test('只有在准备阶段正常结束的团本显示已跳过，失败和领奖不显示跳过', () => {
   const current = input('completed');
   current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',

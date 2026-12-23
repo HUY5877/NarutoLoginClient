@@ -450,6 +450,8 @@ test('main task selection preserves task options and session ownership', { skip:
         assert.equal(await panel.getByRole('radio').count(), 4);
         assert.equal(await panel.getByRole('radio', { name: '十尾人柱力' }).isChecked(), true);
         const instructions = await panel.innerText();
+        const help = panel.locator('#team-raid-help');
+        assert.match(await help.innerText(), /需达到 150 级.*未开放时跳过.*不改打其他副本/);
         assert.match(instructions, /只匹配进房.*失败后重新匹配.*不重复扣券/);
         assert.doesNotMatch(instructions, /秘境探险|自动刷取装备|建队|创建队伍/);
         assert.equal(await f.page.getByText(/识别到拉客广告立即退队.*久等不开团自动换房/).count(), 1);
@@ -475,14 +477,17 @@ test('main task selection preserves task options and session ownership', { skip:
         for (const width of [1280, 1024, 820, 390, 320]) await checkLayout('ready', width);
         const option = name => panel.getByRole('radio', { name, exact: true });
         await option('忍界大战').check();
+        assert.match(await help.innerText(), /需达到 130 级/);
         assert.equal(await panel.getByRole('radio').count(), 4);
         assert.doesNotMatch(await panel.innerText(), /普通/);
         assert.match(await panel.innerText(), /仅匹配 12 人修罗/);
         assert.match(await panel.innerText(), /不消耗挑战券.*扣券提示会取消/);
         for (const width of [320, 390, 820, 1280]) await checkLayout('practice', width);
         await option('尾兽战场').check();
+        assert.match(await help.innerText(), /需达到 140 级/);
         assert.match(await panel.innerText(), /仅匹配 12 人修罗/);
         await option('轮墓边狱').check();
+        assert.match(await help.innerText(), /需达到 160 级/);
         assert.doesNotMatch(await panel.innerText(), /仅匹配 12 人修罗/);
         assert.match(await panel.innerText(), /首次开启消耗 1 张挑战券/);
         await option('十尾人柱力').check();
@@ -554,7 +559,10 @@ test('main task selection preserves task options and session ownership', { skip:
       } finally { await f.close(); }
     });
 
-    await t.test('团本在准备阶段正常结束时，结果和历史都标为已跳过', async () => {
+    for (const [message, hint] of [
+      ['十尾人柱力未确认有剩余挑战券，跳过', /未能确认有剩余挑战券/],
+      ['十尾人柱力未在列表中显示，跳过本次团本。请确认角色已达 150 级并已解锁该副本', /列表中未显示「十尾人柱力」.*150 级.*未消耗挑战券/],
+    ]) await t.test(`团本结果和历史都标为已跳过，并提示原因「${message}」`, async () => {
       const f = await fixture();
       try {
         const now = new Date().toISOString();
@@ -565,7 +573,7 @@ test('main task selection preserves task options and session ownership', { skip:
         f.state.events = (_id, url) => {
           const after = url.searchParams.get('after') || '0-0';
           const logs = run.status === 'completed' && after === '0-0' ? [{ id: '1-0', time: run.finishedAt,
-            level: 'INFO', actionIndex: 0, actionTotal: 5, message: '十尾人柱力未确认有剩余挑战券，跳过' }] : [];
+            level: 'INFO', actionIndex: 0, actionTotal: 5, message }] : [];
           return { task, run, logs, nextCursor: logs[0]?.id ?? after, hasMore: false, truncated: false };
         };
         f.state.history = () => ({ items: [{ task, run }] });
@@ -574,7 +582,8 @@ test('main task selection preserves task options and session ownership', { skip:
         run.status = 'completed';
         run.finishedAt = new Date().toISOString();
         await f.page.getByRole('heading', { name: '本次团本已跳过' }).waitFor();
-        await f.page.locator('.task-result-detail').filter({ hasText: '未能确认有剩余挑战券' }).waitFor();
+        await f.page.locator('.task-result-detail').filter({ hasText: hint }).waitFor();
+        await assertNoHorizontalOverflow(f.page);
         const drawer = await openDrawer(f.page);
         await drawer.getByRole('tab', { name: '历史任务清单' }).click();
         const card = drawer.locator('.task-record-card').first();

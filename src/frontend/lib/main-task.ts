@@ -42,10 +42,17 @@ export function isSkippedTeamRaid(task: MainTask, run: TaskRun | null) {
     && (run.actionTotal === 5 || run.actionTotal === 6) && run.actionIndex === 0;
 }
 
-export function teamRaidSkipHint(logs: RunLog[]) {
+export function teamRaidSkipHint(logs: RunLog[], options?: UserOptions) {
+  const { name, level } = teamRaids[options?.teamRaidMode ?? defaultRaidMode];
   for (let i = logs.length - 1; i >= 0; i--) {
     const { actionIndex, message } = logs[i];
     if (actionIndex !== undefined && actionIndex !== 0) continue;
+    const blocked = ['未在列表中显示', '未能选中', '未能开启挑战']
+      .find(reason => message.startsWith(`${name}${reason}，跳过本次团本`));
+    if (blocked) {
+      const detail = blocked === '未在列表中显示' ? `列表中未显示「${name}」` : `「${name}」${blocked}`;
+      return `${detail}。请确认角色已达 ${level} 级并解锁该副本。本次未消耗挑战券。`;
+    }
     if (message.includes('检测到扣券提示，跳过本次练习')) return '练习遇到扣券提示，已取消，未消耗挑战券。';
     if (message.includes('未确认有剩余挑战券，跳过')) return '未能确认有剩余挑战券，本次未开团。';
     if (message.includes('今日已无奖励，取消并返回')) return '本次挑战没有奖励，已取消并返回主页。';

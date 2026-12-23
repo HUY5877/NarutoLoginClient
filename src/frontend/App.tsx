@@ -487,9 +487,12 @@ export default function App() {
                       );
                     })}
                   </div>
-                  <p id="team-raid-help" aria-live="polite">{raid.practice
-                    ? '仅匹配 12 人修罗，无奖励，不消耗挑战券。遇到扣券提示会取消并返回主页。'
-                    : '首次开启消耗 1 张挑战券。只匹配进房，失败后重新匹配，不重复扣券。无奖励时跳过。'}</p>
+                  <p id="team-raid-help" aria-live="polite">
+                    角色需达到 {raid.level} 级。副本未开放时跳过，不改打其他副本。
+                    {raid.practice
+                      ? '仅匹配 12 人修罗，无奖励，不消耗挑战券。遇到扣券提示会取消并返回主页。'
+                      : '首次开启消耗 1 张挑战券。只匹配进房，失败后重新匹配，不重复扣券。无奖励时跳过。'}
+                  </p>
                 </fieldset>
               )}
               {auth.user && mainTask === 'daily' && (

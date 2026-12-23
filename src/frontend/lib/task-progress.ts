@@ -87,7 +87,7 @@ export function deriveTaskProgress(input: ProgressInput) {
     if (run.status === 'completed') {
       const skipped = isSkippedTeamRaid(mainTask, run);
       script.state = 'completed';
-      script.description = skipped ? teamRaidSkipHint(view.logs) : completed;
+      script.description = skipped ? teamRaidSkipHint(view.logs, options) : completed;
       summary = skipped ? '本次团本已跳过' : '任务已完成'; tone = 'success'; hint = script.description;
     } else if (initialCompletion) {
       script.state = initialCompletion.state;
