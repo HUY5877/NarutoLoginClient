@@ -446,6 +446,17 @@ test('团本进度只统计明确的重试，匹配中退出广告房或久等�
   assert.doesNotMatch(deriveTaskProgress(current).hint, /重试|第三阶段/);
 });
 
+test('团本登录遇到圣诞袜时提示玩家自行选择，不要求反复扫码', () => {
+  const current = input('failed');
+  current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+    mainTask: 'team_raid', teamRaidMode: 'tailed_beasts' } };
+  Object.assign(current.view.run!, { authorizedAt: at, errorCode: 'raid_login_choice' });
+  const result = deriveTaskProgress(current);
+  assert.deepEqual(result.steps.map(step => step.state), ['completed', 'completed', 'failed']);
+  assert.match(result.steps[2].description, /圣诞袜.*未代选.*游戏内完成选择/);
+  assert.doesNotMatch(result.steps[2].description, /扫码|超时/);
+});
+
 test('跳过的团本按执行端记录解释原因，不把缺少日志当作无券', () => {
   const current = input('completed');
   current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',

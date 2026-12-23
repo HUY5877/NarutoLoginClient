@@ -522,6 +522,13 @@ test('main task selection preserves task options and session ownership', { skip:
         actionIndex = 4;
         await progress.getByText(/十尾人柱力.*第 1\/2 次重试.*第三阶段/).waitFor();
         for (const width of [320, 390, 820, 1024, 1280]) await checkLayout('running', width);
+        // 缩窄的第一帧也要看，等动画播完会漏掉下划线越过标签栏的问题。
+        await f.page.emulateMedia({ reducedMotion: 'no-preference' });
+        await f.page.setViewportSize({ width: 320, height: 844 });
+        assert.ok(await f.page.locator('.main-task-list').evaluate(list => {
+          const ink = list.querySelector('.workbench-tab-ink').getBoundingClientRect();
+          return ink.width > 0 && ink.right <= list.getBoundingClientRect().right + 1;
+        }), 'Active tab ink must stay inside the tab list while resizing');
         assert.equal(posts(f.state).length, 1, 'A retry must not post a new QR request');
       } finally { await f.close(); }
     });
@@ -598,6 +605,34 @@ test('main task selection preserves task options and session ownership', { skip:
         const card = drawer.locator('.task-record-card').first();
         await card.getByText('已跳过', { exact: true }).waitFor();
         assert.equal(await card.getByRole('progressbar').getAttribute('aria-valuetext'), '已跳过');
+        assert.equal(posts(f.state).length, 0);
+      } finally { await f.close(); }
+    });
+
+    await t.test('团本登录遇到节日选择时，结果和历史提示玩家先在游戏内处理', async () => {
+      const f = await fixture({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+      try {
+        const now = new Date().toISOString();
+        const task = session('qr_ready', raidOptions);
+        const run = { taskId: task.id, status: 'finishing_login', updatedAt: now,
+          authorizedAt: now, startedAt: null, finishedAt: null };
+        f.state.latest = () => ({ task, run });
+        f.state.events = () => ({ task, run, logs: [], nextCursor: '0-0', hasMore: false, truncated: false });
+        f.state.history = () => ({ items: [{ task, run }] });
+        await f.open();
+        await f.page.locator('.workbench-status').getByText(/正在进入游戏/).first().waitFor();
+        Object.assign(run, { status: 'failed', finishedAt: new Date().toISOString(), errorCode: 'raid_login_choice' });
+        const hint = /圣诞袜.*未代选.*游戏内完成选择/;
+        await f.page.locator('.task-result-detail').filter({ hasText: hint }).waitFor();
+        await assertNoHorizontalOverflow(f.page);
+        if (process.env.MAIN_TASK_SCREENSHOT_DIR) {
+          const dir = process.env.MAIN_TASK_SCREENSHOT_DIR;
+          await mkdir(dir, { recursive: true });
+          await f.page.screenshot({ path: path.join(dir, 'team-raid-choice.png'), fullPage: true, animations: 'disabled' });
+        }
+        const drawer = await openDrawer(f.page);
+        await drawer.getByRole('tab', { name: '历史任务清单' }).click();
+        await drawer.locator('.task-record-card').filter({ hasText: hint }).waitFor();
         assert.equal(posts(f.state).length, 0);
       } finally { await f.close(); }
     });
