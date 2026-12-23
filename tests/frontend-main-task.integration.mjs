@@ -559,14 +559,17 @@ test('main task selection preserves task options and session ownership', { skip:
       } finally { await f.close(); }
     });
 
-    for (const [message, hint] of [
-      ['十尾人柱力未确认有剩余挑战券，跳过', /未能确认有剩余挑战券/],
-      ['十尾人柱力未在列表中显示，跳过本次团本。请确认角色已达 150 级并已解锁该副本', /列表中未显示「十尾人柱力」.*150 级.*未消耗挑战券/],
+    for (const [teamRaidMode, message, hint] of [
+      ['ten_tails', '十尾人柱力未确认有剩余挑战券，跳过', /未能确认有剩余挑战券/],
+      ['ten_tails', '十尾人柱力未达到开放等级，跳过本次团本。请确认角色已达 150 级并已解锁该副本', /「十尾人柱力」需要 150 级。游戏提示角色等级不足，本次未消耗挑战券/],
+      ['ten_tails', '十尾人柱力未在列表中显示，跳过本次团本。请确认角色已达 150 级并已解锁该副本', /列表中未显示「十尾人柱力」.*150 级.*未消耗挑战券/],
+      ['limbo', '轮墓边狱未在列表中显示，跳过本次团本。请确认角色已达 160 级并已解锁该副本', /列表中未显示「轮墓边狱」.*160 级.*未消耗挑战券/],
     ]) await t.test(`团本结果和历史都标为已跳过，并提示原因「${message}」`, async () => {
-      const f = await fixture();
+      const mobile = teamRaidMode === 'limbo' || message.includes('未达到开放等级');
+      const f = await fixture(mobile ? { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' } : {});
       try {
         const now = new Date().toISOString();
-        const task = { ...session('expired', raidOptions), expiresAt: new Date(Date.now() - 60_000).toISOString() };
+        const task = { ...session('expired', { ...raidOptions, teamRaidMode }), expiresAt: new Date(Date.now() - 60_000).toISOString() };
         const run = { taskId: task.id, status: 'running_daily', updatedAt: now,
           startedAt: now, finishedAt: null, actionIndex: 0, actionTotal: 5 };
         f.state.latest = () => ({ task, run });
@@ -578,12 +581,18 @@ test('main task selection preserves task options and session ownership', { skip:
         };
         f.state.history = () => ({ items: [{ task, run }] });
         await f.open();
-        await f.page.locator('.workbench-status').getByText(/十尾人柱力.*准备挑战/).waitFor();
+        const preparing = teamRaidMode === 'limbo' ? /轮墓边狱.*准备挑战/ : /十尾人柱力.*准备挑战/;
+        await f.page.locator('.workbench-status').getByText(preparing).waitFor();
         run.status = 'completed';
         run.finishedAt = new Date().toISOString();
         await f.page.getByRole('heading', { name: '本次团本已跳过' }).waitFor();
         await f.page.locator('.task-result-detail').filter({ hasText: hint }).waitFor();
         await assertNoHorizontalOverflow(f.page);
+        if (mobile && process.env.MAIN_TASK_SCREENSHOT_DIR) {
+          const dir = process.env.MAIN_TASK_SCREENSHOT_DIR;
+          await mkdir(dir, { recursive: true });
+          await f.page.screenshot({ path: path.join(dir, `team-raid-skip-${teamRaidMode}.png`), fullPage: true, animations: 'disabled' });
+        }
         const drawer = await openDrawer(f.page);
         await drawer.getByRole('tab', { name: '历史任务清单' }).click();
         const card = drawer.locator('.task-record-card').first();

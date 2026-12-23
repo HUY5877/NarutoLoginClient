@@ -47,6 +47,9 @@ export function teamRaidSkipHint(logs: RunLog[], options?: UserOptions) {
   for (let i = logs.length - 1; i >= 0; i--) {
     const { actionIndex, message } = logs[i];
     if (actionIndex !== undefined && actionIndex !== 0) continue;
+    if (message.startsWith(`${name}未达到开放等级，跳过本次团本`)) {
+      return `「${name}」需要 ${level} 级。游戏提示角色等级不足，本次未消耗挑战券。`;
+    }
     const blocked = ['未在列表中显示', '未能选中', '未能开启挑战']
       .find(reason => message.startsWith(`${name}${reason}，跳过本次团本`));
     if (blocked) {
