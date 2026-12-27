@@ -1,6 +1,6 @@
 import { taskFailureMessage } from '../../shared/task-errors';
 import type { RunLog, TaskRun } from './task-run';
-import { defaultRaidMode, teamRaids, type MainTask, type UserOptions } from '../../shared/user-options';
+import { defaultRaidMode, isLegacyRaid, teamRaids, type MainTask, type UserOptions } from '../../shared/user-options';
 
 export const mainTaskLabels: Record<MainTask, string> = {
   daily: '日常任务',
@@ -10,7 +10,8 @@ export const mainTaskLabels: Record<MainTask, string> = {
 
 export function raidTitle(options?: UserOptions) {
   const raid = teamRaids[options?.teamRaidMode ?? defaultRaidMode];
-  return raid.practice ? `${raid.name} · 修罗练习` : raid.name;
+  if (options && isLegacyRaid(options)) return `${raid.name} · 修罗练习`;
+  return raid.players === 12 ? `${raid.name} · 修罗` : raid.name;
 }
 
 export function mainTaskTitle(task: MainTask, options?: UserOptions) {
@@ -39,14 +40,19 @@ export function teamRaidStep(task: MainTask, run: TaskRun | null, logs: RunLog[]
 export function isSkippedTeamRaid(task: MainTask, run: TaskRun | null) {
   // 仅正常结束且仍在准备阶段时表示跳过。续领奖励也会进入结算阶段。
   return task === 'team_raid' && run?.status === 'completed'
-    && (run.actionTotal === 5 || run.actionTotal === 6) && run.actionIndex === 0;
+    && (run.raidAlreadyRunning === true || ((run.actionTotal === 5 || run.actionTotal === 6) && run.actionIndex === 0));
 }
 
-export function teamRaidSkipHint(logs: RunLog[], options?: UserOptions) {
+const existingRaidHint = '您有正在进行的团本，脚本无法自动完成本次任务。请等待团本结束后再申请。';
+
+export function teamRaidSkipHint(logs: RunLog[], options?: UserOptions, run?: TaskRun) {
+  if (run?.raidAlreadyRunning) return existingRaidHint;
   const { name, level } = teamRaids[options?.teamRaidMode ?? defaultRaidMode];
   for (let i = logs.length - 1; i >= 0; i--) {
     const { actionIndex, message } = logs[i];
     if (actionIndex !== undefined && actionIndex !== 0) continue;
+    if (message.includes('有正在进行的团本')) return existingRaidHint;
+    if (message.includes('未能确认所选副本仅消耗 1 张挑战券')) return '未能确认本次副本和用券数量，已取消，未消耗挑战券。';
     if (message.startsWith(`${name}未达到开放等级，跳过本次团本`)) {
       return `「${name}」需要 ${level} 级。游戏提示角色等级不足，本次未消耗挑战券。`;
     }

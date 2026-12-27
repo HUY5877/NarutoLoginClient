@@ -7,9 +7,8 @@ import type { Config } from './config.js';
 import type { ObjectReader } from './storage.js';
 import { ApiError } from './errors.js';
 import type { Task } from './queue.js';
-import type { LoginEventService } from './login-events.js';
+import { parseApplicationOptions, type LoginEventService } from './login-events.js';
 import { isStreamCursor, type TaskRunService } from './task-runs.js';
-import { parseUserOptions } from '../shared/user-options.js';
 import { parseLoginType } from '../shared/login-types.js';
 import type { AdminService } from './admin.js';
 import { logBackend, requestLogContext } from './logging.js';
@@ -313,8 +312,7 @@ export function createApp(config: Config, { events, auth, storage, runs, achieve
     const user = res.locals.user as User;
     const requestId: unknown = req.body?.requestId === undefined ? randomUUID() : req.body.requestId;
     if (typeof requestId !== 'string' || !uuid.test(requestId)) throw new ApiError(400, '无效的申请标识，请重新操作。');
-    const userOptions = parseUserOptions(req.body?.userOptions);
-    if (!userOptions) throw new ApiError(400, '任务设置格式不正确，请检查主任务、装备栏体力开关和秘境刷取方式。', 'INVALID_USER_OPTIONS');
+    const userOptions = parseApplicationOptions(req.body?.userOptions);
     const loginType = parseLoginType(req.body?.loginType);
     if (!loginType) throw new ApiError(400, '请选择有效的登录渠道。', 'INVALID_LOGIN_TYPE');
     // Auth has initialized the parent tables; publish QQ jobs only after their capture table exists.

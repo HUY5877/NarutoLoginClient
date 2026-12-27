@@ -22,6 +22,7 @@ export interface TaskRun {
   authorizedAt?: string;
   scanCapturedAt?: string;
   secretRealmCompletedAt?: string;
+  raidAlreadyRunning?: true;
   finishedAt: string | null;
   actionIndex?: number;
   actionTotal?: number;
@@ -99,6 +100,7 @@ function parseRun(raw: unknown, taskId: string, now?: number): TaskRun | null {
     || value.authorizedAt !== undefined && !timestamp(value.authorizedAt)
     || value.scanCapturedAt !== undefined && !timestamp(value.scanCapturedAt)
     || value.secretRealmCompletedAt !== undefined && !timestamp(value.secretRealmCompletedAt)
+    || value.raidAlreadyRunning !== undefined && value.raidAlreadyRunning !== true
     || !validProgress(value)
     || value.logSource !== undefined && !['sls', 'disabled'].includes(String(value.logSource))
     || value.logCursor !== undefined && !isStreamCursor(value.logCursor)
@@ -112,6 +114,7 @@ function parseRun(raw: unknown, taskId: string, now?: number): TaskRun | null {
     ...(value.authorizedAt !== undefined ? { authorizedAt: value.authorizedAt as string } : {}),
     ...(value.scanCapturedAt !== undefined ? { scanCapturedAt: value.scanCapturedAt as string } : {}),
     ...(value.secretRealmCompletedAt !== undefined ? { secretRealmCompletedAt: value.secretRealmCompletedAt as string } : {}),
+    ...(value.raidAlreadyRunning === true ? { raidAlreadyRunning: true } : {}),
     ...(value.actionIndex !== undefined ? { actionIndex: value.actionIndex as number } : {}),
     ...(value.actionTotal !== undefined ? { actionTotal: value.actionTotal as number } : {}),
     ...(value.logSource !== undefined ? { logSource: value.logSource as TaskRun['logSource'] } : {}),

@@ -71,7 +71,8 @@ http_headers = { Authorization = "Bearer 与服务器一致的Token" }
 - 日常任务用 `mainTask: "daily"`。可以设置 `equipmentStamina`（布尔值）和 `secretRealmMode`（`once`、`all` 或 `skip`）。省略配置时，默认执行日常、刷装备栏体力并用完秘境扫荡券。
 - 决斗场周胜用 `mainTask: "arena_weekly"`。
 - 只有 `mainTask: "team_raid"` 能传 `teamRaidMode`。十尾人柱力 `ten_tails`（150 级，默认）和轮墓边狱 `limbo`（160 级）首次开启消耗 1 张挑战券，失败重试只续打已开启的挑战，无奖励时跳过。
-- 忍界大战 `shinobi_war`（130 级）和尾兽战场 `tailed_beasts`（140 级）固定为修罗无奖励练习，遇扣券提示会取消。请求不接收难度或扣券参数。例如 `{"mainTask":"team_raid","teamRaidMode":"shinobi_war"}`。通关一次后停止。
+- 忍界大战 `shinobi_war`（130 级）和尾兽战场 `tailed_beasts`（140 级）固定为修罗正式挑战，首次开启消耗 1 张挑战券。只有这两档需要传入 `teamRaidRulesVersion: 2`。请求示例为 `{"mainTask":"team_raid","teamRaidMode":"shinobi_war","teamRaidRulesVersion":2}`。没有奖励时跳过，重试不重复用券，通关一次后停止。不能指定其他难度、支付或练习参数。
+- 旧规则的申请会收到 `RAID_RULES_CHANGED`。告知用户用券规则并重新选择，不自动重提。如果登录后游戏直接重连到原团本，脚本会跳过本次任务，请等该团本结束后再申请。
 
 申请示例（全部为示意数据）：
 

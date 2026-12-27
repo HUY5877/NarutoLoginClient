@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { loginFailure } from '../../shared/task-errors';
-import { DEFAULT_USER_OPTIONS, mainTasks, parseUserOptions, secretRealmModes, withMainTask,
+import { DEFAULT_USER_OPTIONS, isLegacyRaid, mainTasks, parseUserOptions, secretRealmModes, withMainTask,
   type MainTask, type SecretRealmMode, type TeamRaidMode, type UserOptions } from '../../shared/user-options';
 import { DEFAULT_LOGIN_TYPE, parseLoginType, type LoginType } from '../../shared/login-types';
 import { expireLoginSession } from '../lib/login-expiry';
@@ -51,6 +51,7 @@ function readPending(userId: string): PendingIntent | null {
       value.createdAt > Date.now() || value.expiresAt <= Date.now()) return null;
     const expiresAt = Math.min(value.expiresAt, value.createdAt + intentLifetimeMs);
     const userOptions = parseUserOptions(value.userOptions);
+    if (userOptions && isLegacyRaid(userOptions)) return null;
     const loginType = parseLoginType(value.loginType);
     return expiresAt > Date.now() && userOptions && loginType ? { ...value, expiresAt, userOptions, loginType } : null;
   } catch { return null; }
@@ -127,6 +128,7 @@ export function useLoginSession(userId: string | null, onUnauthorized: () => voi
   const [pendingUntil, setPendingUntil] = useState<number | null>(null);
   const [userOptions, setUserOptions] = useState<UserOptions>({ ...DEFAULT_USER_OPTIONS });
   const guestMainTask = useRef<MainTask>('daily');
+  const lastRaidMode = useRef<TeamRaidMode | undefined>(undefined);
   const [loginType, setLoginType] = useState<LoginType>(DEFAULT_LOGIN_TYPE);
   const [acceptedRevision, setAcceptedRevision] = useState(0);
   const [confirmedTaskId, setConfirmedTaskId] = useState<string | null>(null);
@@ -375,6 +377,7 @@ export function useLoginSession(userId: string | null, onUnauthorized: () => voi
     sessionRef.current = null;
     setOwnerId(userId);
     setPhase(userId ? 'restoring' : 'idle');
+    lastRaidMode.current = undefined;
     setError('');
     setRetrying(false);
     const savedIntent = userId ? readPending(userId) : null;
@@ -468,7 +471,7 @@ export function useLoginSession(userId: string | null, onUnauthorized: () => voi
       const timestamp = Date.now();
       const intent = readPending(userId) || {
         requestId: crypto.randomUUID(), createdAt: timestamp, expiresAt: timestamp + intentLifetimeMs,
-        userOptions: { ...userOptions }, loginType,
+        userOptions: userOptions.mainTask === 'team_raid' ? withMainTask(userOptions, 'team_raid') : { ...userOptions }, loginType,
       };
       // This synchronous write precedes every await and POST, including an immediate page reload.
       localStorage.setItem(pendingKey(userId), JSON.stringify(intent));
@@ -549,7 +552,10 @@ export function useLoginSession(userId: string | null, onUnauthorized: () => voi
     setMainTask: (mainTask: MainTask) => {
       if ((!userId || canEditUserOptions) && !runningRef.current && mainTasks.includes(mainTask)) {
         if (!userId) guestMainTask.current = mainTask;
-        setUserOptions(previous => withMainTask(previous, mainTask));
+        // 只保留当前账号在当前页面的选择。切到其他主任务时不向接口携带副本字段。
+        if (currentOwner && userOptions.mainTask === 'team_raid') lastRaidMode.current = userOptions.teamRaidMode;
+        const saved = currentOwner && mainTask === 'team_raid' ? lastRaidMode.current : undefined;
+        setUserOptions(previous => withMainTask(saved ? { ...previous, teamRaidMode: saved } : previous, mainTask));
       }
     },
     loginType: currentOwner ? loginType : DEFAULT_LOGIN_TYPE,
@@ -561,7 +567,7 @@ export function useLoginSession(userId: string | null, onUnauthorized: () => voi
     },
     setTeamRaid: (teamRaidMode: TeamRaidMode) => {
       if (!canEditUserOptions || runningRef.current) return;
-      setUserOptions(previous => previous.mainTask === 'team_raid' ? { ...previous, teamRaidMode } : previous);
+      setUserOptions(previous => previous.mainTask === 'team_raid' ? withMainTask({ ...previous, teamRaidMode }, 'team_raid') : previous);
     },
     setSecretRealmMode: (secretRealmMode: SecretRealmMode) => {
       if (canEditUserOptions && !runningRef.current && secretRealmModes.includes(secretRealmMode)) {

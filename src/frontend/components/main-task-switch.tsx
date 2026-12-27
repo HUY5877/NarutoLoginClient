@@ -29,8 +29,9 @@ export function MainTaskSwitch({ value, disabled, locked = false, onChange, chil
       // 窗口变窄时，旧下划线也要随标签栏缩放，避免动画移到“任务进行中”下方。
       const width = list.clientWidth;
       if (!width) return;
+      const right = Math.max(0, width - selected.offsetLeft - selected.offsetWidth);
       list.style.setProperty('--ink-left', `${selected.offsetLeft / width * 100}%`);
-      list.style.setProperty('--ink-width', `${selected.offsetWidth / width * 100}%`);
+      list.style.setProperty('--ink-right', `${right / width * 100}%`);
     };
     updateInk();
     const resize = new ResizeObserver(updateInk);

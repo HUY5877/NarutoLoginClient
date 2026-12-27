@@ -11,12 +11,14 @@ import { QrTaskResultService } from './qr-task-result.js';
 import { createHyrzSkillResources, HYRZ_SKILL_URI } from './skills.js';
 import { logBackend } from '../logging.js';
 import { loginTypes } from '../../shared/login-types.js';
-import { mainTasks, parseUserOptions, secretRealmModes, teamRaidModes } from '../../shared/user-options.js';
+import { mainTasks, secretRealmModes, teamRaidModes } from '../../shared/user-options.js';
+import { parseApplicationOptions } from '../login-events.js';
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
 const qq = z.string().regex(/^[1-9][0-9]*$/).describe('用户的真实数字 QQ 号，以字符串传入。');
 const userOptions = z.object({ mainTask: z.enum(mainTasks).optional(), equipmentStamina: z.boolean().optional(),
-  secretRealmMode: z.enum(secretRealmModes).optional(), teamRaidMode: z.enum(teamRaidModes).optional() }).strict();
+  secretRealmMode: z.enum(secretRealmModes).optional(), teamRaidMode: z.enum(teamRaidModes).optional(),
+  teamRaidRulesVersion: z.literal(2).optional().describe('仅忍界大战和尾兽战场必填 2，修罗正式挑战首次开启消耗 1 张挑战券。') }).strict();
 const failure = z.object({ status: z.literal('error'), code: z.string(), message: z.string(), taskId: z.string().optional() });
 const digest = (value: string) => createHash('sha256').update(value).digest();
 type McpDependencies = Pick<Dependencies, 'events' | 'storage' | 'mcpBindings' | 'qqCaptures'> & { now?: () => number };
@@ -73,8 +75,7 @@ export function createHyrzMcpHandler(config: Config, dependencies: McpDependenci
         execute: async input => safely(async () => {
           const userId = input.userId.toLowerCase();
           await bindings().assertRobotBoundUser(userId);
-          const options = parseUserOptions(input.userOptions);
-          if (!options) throw new ApiError(400, '任务设置格式不正确。', 'INVALID_USER_OPTIONS');
+          const options = parseApplicationOptions(input.userOptions);
           if (input.loginType === 'android_qq' || input.loginType === 'ios_qq') await dependencies.qqCaptures?.initialize?.();
           const task = await dependencies.events.create(userId, input.requestId.toLowerCase(), options, input.loginType);
           if (task.status === 'failed' || task.status === 'expired' || task.runStatus && ['failed', 'interrupted', 'expired', 'completed'].includes(task.runStatus)) {

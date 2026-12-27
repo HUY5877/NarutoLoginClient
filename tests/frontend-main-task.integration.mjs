@@ -433,7 +433,7 @@ test('main task selection preserves task options and session ownership', { skip:
       } finally { await f.close(); }
     });
 
-    await t.test('团本有四档选择，默认十尾人柱力，练习锁定修罗且切换副本不会提前提交', async () => {
+    await t.test('四档皆为正式挑战，修罗注明用券，切走再返回保留副本且不提前提交', async () => {
       const f = await fixture({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' }, false);
       try {
         await f.open();
@@ -481,11 +481,17 @@ test('main task selection preserves task options and session ownership', { skip:
         assert.equal(await panel.getByRole('radio').count(), 4);
         assert.doesNotMatch(await panel.innerText(), /普通/);
         assert.match(await panel.innerText(), /仅匹配 12 人修罗/);
-        assert.match(await panel.innerText(), /不消耗挑战券.*扣券提示会取消/);
-        for (const width of [320, 390, 820, 1280]) await checkLayout('practice', width);
+        assert.match(await help.innerText(), /首次开启消耗 1 张挑战券/);
+        assert.doesNotMatch(await panel.innerText(), /练习|不消耗挑战券/);
+        for (const width of [320, 390, 820, 1280]) await checkLayout('shura', width);
         await option('尾兽战场').check();
         assert.match(await help.innerText(), /需达到 140 级/);
         assert.match(await panel.innerText(), /仅匹配 12 人修罗/);
+        await selectTask(f.page, 'daily');
+        await selectTask(f.page, 'arena_weekly');
+        await selectTask(f.page, 'team_raid');
+        assert.equal(await option('尾兽战场').isChecked(), true);
+        assert.match(await help.innerText(), /首次开启消耗 1 张挑战券/);
         await option('轮墓边狱').check();
         assert.match(await help.innerText(), /需达到 160 级/);
         assert.doesNotMatch(await panel.innerText(), /仅匹配 12 人修罗/);
@@ -525,11 +531,68 @@ test('main task selection preserves task options and session ownership', { skip:
         // 缩窄的第一帧也要看，等动画播完会漏掉下划线越过标签栏的问题。
         await f.page.emulateMedia({ reducedMotion: 'no-preference' });
         await f.page.setViewportSize({ width: 320, height: 844 });
-        assert.ok(await f.page.locator('.main-task-list').evaluate(list => {
-          const ink = list.querySelector('.workbench-tab-ink').getBoundingClientRect();
-          return ink.width > 0 && ink.right <= list.getBoundingClientRect().right + 1;
+        assert.ok(await f.page.locator('.main-task-list').evaluate(async list => {
+          const indicator = list.querySelector('.workbench-tab-ink');
+          for (let i = 0; i < 5; i++) {
+            const ink = indicator.getBoundingClientRect();
+            if (ink.width <= 0 || ink.right > list.getBoundingClientRect().right + 1) return false;
+            await new Promise(resolve => requestAnimationFrame(resolve));
+          }
+          return true;
         }), 'Active tab ink must stay inside the tab list while resizing');
         assert.equal(posts(f.state).length, 1, 'A retry must not post a new QR request');
+      } finally { await f.close(); }
+    });
+
+    await t.test('旧页面保存的无券申请不会在刷新后自动变成正式挑战', async () => {
+      const f = await fixture({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+      try {
+        await f.page.addInitScript(({ id, requestId, options }) => {
+          localStorage.setItem(`naruto-login:pending:${id}`, JSON.stringify({
+            requestId, createdAt: Date.now(), expiresAt: Date.now() + 60_000,
+            userOptions: options, loginType: 'android_qq',
+          }));
+        }, { id: user.id, requestId: revisionId, options: { ...raidOptions, teamRaidMode: 'tailed_beasts' } });
+        await f.open();
+        await generate(f.page).waitFor();
+        assert.equal(posts(f.state).length, 0);
+        await selectTask(f.page, 'team_raid');
+        await f.page.getByRole('radio', { name: '尾兽战场' }).check();
+        assert.match(await f.page.locator('#team-raid-help').innerText(), /首次开启消耗 1 张挑战券/);
+        await generate(f.page).click();
+        await waitFor(() => posts(f.state).length === 1, '只提交新的申请');
+        const request = posts(f.state)[0].body;
+        assert.notEqual(request.requestId, revisionId);
+        assert.deepEqual(request.userOptions, { ...raidOptions, teamRaidMode: 'tailed_beasts', teamRaidRulesVersion: 2 });
+      } finally { await f.close(); }
+    });
+
+    await t.test('旧练习结果保留原标签，查看新规则不提交，确认后才申请正式挑战', async () => {
+      const f = await fixture({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+      try {
+        const now = new Date().toISOString();
+        const options = { ...raidOptions, teamRaidMode: 'tailed_beasts' };
+        const task = { ...session('expired', options), expiresAt: new Date(Date.now() - 60_000).toISOString() };
+        const run = { taskId: task.id, status: 'running_daily', updatedAt: now,
+          startedAt: now, finishedAt: null, actionIndex: 4, actionTotal: 5 };
+        f.state.latest = () => ({ task, run });
+        f.state.events = () => ({ task, run, logs: [], nextCursor: '0-0', hasMore: false, truncated: false });
+        await f.open();
+        await f.page.locator('.workbench-status').getByText(/尾兽战场.*修罗练习/).waitFor();
+        Object.assign(run, { status: 'completed', actionIndex: 5, finishedAt: new Date().toISOString() });
+        await f.page.locator('.task-result-meta').filter({ hasText: /尾兽战场.*修罗练习/ }).waitFor();
+        const plan = await f.page.locator('.next-run-config').innerText();
+        assert.match(plan, /尾兽战场.*修罗/);
+        assert.doesNotMatch(plan, /练习/);
+        assert.match(plan, /首次开启消耗 1 张挑战券/);
+        await f.page.getByRole('button', { name: '查看正式挑战规则' }).click();
+        await f.page.getByRole('radio', { name: '尾兽战场' }).waitFor();
+        assert.match(await f.page.locator('#team-raid-help').innerText(), /首次开启消耗 1 张挑战券/);
+        assert.equal(posts(f.state).length, 0);
+        await assertNoHorizontalOverflow(f.page);
+        await f.page.getByRole('button', { name: '申请修罗正式挑战' }).click();
+        await waitFor(() => posts(f.state).length === 1, '明确申请后才提交');
+        assert.deepEqual(posts(f.state)[0].body.userOptions, { ...options, teamRaidRulesVersion: 2 });
       } finally { await f.close(); }
     });
 
@@ -542,7 +605,7 @@ test('main task selection preserves task options and session ownership', { skip:
         await selectTask(f.page, 'team_raid');
         const panel = f.page.getByRole('tabpanel', { name: '团队副本' });
         await panel.getByRole('radio', { name, exact: true }).check();
-        const options = { ...raidOptions, teamRaidMode };
+        const options = { ...raidOptions, teamRaidMode, ...(teamRaidMode === 'limbo' ? {} : { teamRaidRulesVersion: 2 }) };
         const task = session('qr_ready', options);
         let status = 'waiting_scan';
         f.state.detail = () => task;
@@ -558,7 +621,7 @@ test('main task selection preserves task options and session ownership', { skip:
         f.state.latest = () => ({ task });
         await f.page.reload();
         const stage = name === '忍界大战' ? '第四阶段' : '第三阶段';
-        const mode = teamRaidMode === 'limbo' ? '' : '修罗练习';
+        const mode = teamRaidMode === 'limbo' ? '' : '修罗';
         await f.page.locator('.workbench-status').getByText(new RegExp(name + '.*' + mode + '.*' + stage)).waitFor();
         await expectLockedOptions(f.page, '团队副本', name);
         assert.equal(posts(f.state).length, 1);
@@ -568,11 +631,12 @@ test('main task selection preserves task options and session ownership', { skip:
 
     for (const [teamRaidMode, message, hint] of [
       ['ten_tails', '十尾人柱力未确认有剩余挑战券，跳过', /未能确认有剩余挑战券/],
+      ['ten_tails', '您有正在进行的团本，脚本无法自动完成本次任务。请等待团本结束后再申请。', /您有正在进行的团本，脚本无法自动完成本次任务。请等待团本结束后再申请/],
       ['ten_tails', '十尾人柱力未达到开放等级，跳过本次团本。请确认角色已达 150 级并已解锁该副本', /「十尾人柱力」需要 150 级。游戏提示角色等级不足，本次未消耗挑战券/],
       ['ten_tails', '十尾人柱力未在列表中显示，跳过本次团本。请确认角色已达 150 级并已解锁该副本', /列表中未显示「十尾人柱力」.*150 级.*未消耗挑战券/],
       ['limbo', '轮墓边狱未在列表中显示，跳过本次团本。请确认角色已达 160 级并已解锁该副本', /列表中未显示「轮墓边狱」.*160 级.*未消耗挑战券/],
     ]) await t.test(`团本结果和历史都标为已跳过，并提示原因「${message}」`, async () => {
-      const mobile = teamRaidMode === 'limbo' || message.includes('未达到开放等级');
+      const mobile = teamRaidMode === 'limbo' || message.includes('未达到开放等级') || message.includes('正在进行的团本');
       const f = await fixture(mobile ? { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' } : {});
       try {
         const now = new Date().toISOString();
@@ -582,7 +646,7 @@ test('main task selection preserves task options and session ownership', { skip:
         f.state.latest = () => ({ task, run });
         f.state.events = (_id, url) => {
           const after = url.searchParams.get('after') || '0-0';
-          const logs = run.status === 'completed' && after === '0-0' ? [{ id: '1-0', time: run.finishedAt,
+          const logs = !run.raidAlreadyRunning && run.status === 'completed' && after === '0-0' ? [{ id: '1-0', time: run.finishedAt,
             level: 'INFO', actionIndex: 0, actionTotal: 5, message }] : [];
           return { task, run, logs, nextCursor: logs[0]?.id ?? after, hasMore: false, truncated: false };
         };
@@ -590,20 +654,24 @@ test('main task selection preserves task options and session ownership', { skip:
         await f.open();
         const preparing = teamRaidMode === 'limbo' ? /轮墓边狱.*准备挑战/ : /十尾人柱力.*准备挑战/;
         await f.page.locator('.workbench-status').getByText(preparing).waitFor();
+        if (message.includes('正在进行的团本')) run.raidAlreadyRunning = true;
         run.status = 'completed';
         run.finishedAt = new Date().toISOString();
         await f.page.getByRole('heading', { name: '本次团本已跳过' }).waitFor();
+        assert.equal(await f.page.locator('.task-result').getAttribute('data-tone'), 'partial');
         await f.page.locator('.task-result-detail').filter({ hasText: hint }).waitFor();
         await assertNoHorizontalOverflow(f.page);
         if (mobile && process.env.MAIN_TASK_SCREENSHOT_DIR) {
           const dir = process.env.MAIN_TASK_SCREENSHOT_DIR;
           await mkdir(dir, { recursive: true });
-          await f.page.screenshot({ path: path.join(dir, `team-raid-skip-${teamRaidMode}.png`), fullPage: true, animations: 'disabled' });
+          const screen = run.raidAlreadyRunning ? 'existing' : teamRaidMode;
+          await f.page.screenshot({ path: path.join(dir, `team-raid-skip-${screen}.png`), fullPage: true, animations: 'disabled' });
         }
         const drawer = await openDrawer(f.page);
         await drawer.getByRole('tab', { name: '历史任务清单' }).click();
         const card = drawer.locator('.task-record-card').first();
         await card.getByText('已跳过', { exact: true }).waitFor();
+        if (run.raidAlreadyRunning) await card.getByText('已有团本进行中', { exact: true }).waitFor();
         assert.equal(await card.getByRole('progressbar').getAttribute('aria-valuetext'), '已跳过');
         assert.equal(posts(f.state).length, 0);
       } finally { await f.close(); }

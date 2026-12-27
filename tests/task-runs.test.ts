@@ -49,6 +49,18 @@ function fixture() {
     get calls() { return calls; }, get connections() { return connections; }, get destroyed() { return destroyed; } };
 }
 
+test('原团本重连的跳过原因可随任务状态返回，无需等待执行日志', async () => {
+  const f = fixture();
+  const state = { ...run, status: 'completed', finishedAt: at, actionIndex: 0, actionTotal: 5 };
+  f.setSnapshot([JSON.stringify({ ...state, raidAlreadyRunning: true }), [], '', 0, 0]);
+  assert.equal((await f.service.getEvents(id, owner)).run?.raidAlreadyRunning, true);
+  for (const invalid of ['true', 1, {}]) {
+    f.setSnapshot([JSON.stringify({ ...state, raidAlreadyRunning: invalid }), [], '', 0, 0]);
+    await assert.rejects(f.service.getEvents(id, owner), { status: 502 });
+  }
+  f.service.close();
+});
+
 test('administrator summary reads use one bounded GET batch and omit worker logs and private fields', async () => {
   const f = fixture();
   const otherId = '123e4567-e89b-42d3-a456-426614174001';

@@ -10,6 +10,7 @@ export interface TaskRun {
   authorizedAt?: string;
   scanCapturedAt?: string;
   secretRealmCompletedAt?: string;
+  raidAlreadyRunning?: true;
   actionIndex?: number; actionTotal?: number; errorCode?: string;
   logSource?: 'sls' | 'disabled'; logCursor?: string;
 }
@@ -60,6 +61,7 @@ export function parseRunEvents(value: unknown, taskId: string, after: string): R
     || (value.run.authorizedAt !== undefined && !date(value.run.authorizedAt))
     || (value.run.scanCapturedAt !== undefined && !date(value.run.scanCapturedAt))
     || (value.run.secretRealmCompletedAt !== undefined && !date(value.run.secretRealmCompletedAt))
+    || (value.run.raidAlreadyRunning !== undefined && value.run.raidAlreadyRunning !== true)
     || !action(value.run.actionIndex) || !action(value.run.actionTotal)
     || value.run.logSource !== undefined && !['sls', 'disabled'].includes(String(value.run.logSource))
     || value.run.logCursor !== undefined && (typeof value.run.logCursor !== 'string' || !cursorPattern.test(value.run.logCursor))

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_USER_OPTIONS, getMainTask, mainTasks, parseUserOptions, withMainTask } from '../src/shared/user-options.js';
+import { DEFAULT_USER_OPTIONS, getMainTask, isLegacyRaid, mainTasks, parseUserOptions, withMainTask } from '../src/shared/user-options.js';
 import { isRunTask, parseRunEvents } from '../src/frontend/lib/task-run.js';
 
 const at = '2026-10-13T00:00:00.000Z';
@@ -82,7 +82,16 @@ test('团本只接受选关，不接收改难度和扣券的参数', () => {
     const options = { ...DEFAULT_USER_OPTIONS, mainTask: 'team_raid' as const, teamRaidMode };
     assert.deepEqual(parseUserOptions(options), options);
     assert.equal(isRunTask({ ...task, userOptions: options }), true);
-    assert.deepEqual(withMainTask(options, 'team_raid'), options);
+    const shura = teamRaidMode === 'shinobi_war' || teamRaidMode === 'tailed_beasts';
+    assert.equal(isLegacyRaid(options), shura);
+    const fresh = withMainTask(options, 'team_raid');
+    assert.deepEqual(fresh, shura ? { ...options, teamRaidRulesVersion: 2 } : options);
+    assert.deepEqual(parseUserOptions(fresh), fresh);
+    assert.equal(isLegacyRaid(fresh), false);
+    assert.deepEqual(withMainTask(fresh, 'arena_weekly'), { ...DEFAULT_USER_OPTIONS, mainTask: 'arena_weekly' });
+    for (const teamRaidRulesVersion of [null, true, '2', 0, 1, 3, ...(shura ? [] : [2])]) {
+      assert.equal(parseUserOptions({ ...options, teamRaidRulesVersion }), null);
+    }
     assert.deepEqual(withMainTask(options, 'daily'), { ...DEFAULT_USER_OPTIONS, mainTask: 'daily' });
     assert.equal(parseUserOptions({ ...options, teamRaidDifficulty: 'normal' }), null);
     assert.equal(parseUserOptions({ ...options, practice: false }), null);

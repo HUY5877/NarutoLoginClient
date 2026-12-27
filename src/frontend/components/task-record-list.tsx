@@ -43,7 +43,7 @@ function RecordFace({ task, run }: RecordItem) {
   const channel = task.loginType ? loginTypeLabels[task.loginType] : null;
   const realm = mainTask === 'daily' && task.userOptions?.secretRealmMode;
   const detail = failed && run?.errorCode ? mainTaskFailureMessage(mainTask, run.errorCode)
-    : mainTask === 'team_raid' ? teamRaidStep(mainTask, run)
+    : mainTask === 'team_raid' ? (run?.raidAlreadyRunning ? '已有团本进行中' : teamRaidStep(mainTask, run))
     : run?.actionIndex !== undefined && run.actionTotal ? `动作 ${run.actionIndex} / ${run.actionTotal}`
       : realm === 'once' ? '秘境一次' : realm === 'all' ? '消耗全部扫荡券' : realm === 'skip' ? '跳过秘境' : null;
   const elapsed = duration(run);

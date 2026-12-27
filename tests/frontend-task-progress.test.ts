@@ -401,20 +401,29 @@ test('团本展示当前组队或战斗阶段，退房重试可以回到准备�
   assert.doesNotMatch(deriveTaskProgress(current).hint, /组队匹配|通关结算/);
 });
 
-test('忍界大战第四阶段和通关分开显示，练习扣券取消显示跳过', () => {
+test('忍界大战第四阶段和通关分开显示，未确认用券时显示跳过', () => {
   const current = input('running_daily');
   current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
-    mainTask: 'team_raid', teamRaidMode: 'shinobi_war' } };
+    mainTask: 'team_raid', teamRaidMode: 'shinobi_war', teamRaidRulesVersion: 2 } };
   Object.assign(current.view.run!, { actionIndex: 5, actionTotal: 6 });
   current.view.logs.push({ id: '1-0', level: 'INFO', time: at, actionIndex: 0, actionTotal: 6,
     message: '忍界大战战斗第 1/2 次重试，重新匹配进房' });
-  assert.equal(deriveTaskProgress(current).hint, '团队副本「忍界大战 · 修罗练习」 · 战斗第 1/2 次重试 · 第四阶段');
+  assert.equal(deriveTaskProgress(current).hint, '团队副本「忍界大战 · 修罗」 · 战斗第 1/2 次重试 · 第四阶段');
   Object.assign(current.view.run!, { actionIndex: 6 });
   assert.match(deriveTaskProgress(current).hint, /通关结算/);
   Object.assign(current.view.run!, { status: 'completed', actionIndex: 0 });
-  current.view.logs[0].message = '忍界大战检测到扣券提示，跳过本次练习，取消并返回';
+  current.view.logs[0].message = '忍界大战未能确认所选副本仅消耗 1 张挑战券，取消并返回';
   assert.equal(deriveTaskProgress(current).summary, '本次团本已跳过');
   assert.match(deriveTaskProgress(current).hint, /已取消，未消耗挑战券/);
+});
+
+test('入口直接重连已在打的团本时，即使执行日志未到也提示等待旧局结束', () => {
+  const current = input('completed');
+  current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+    mainTask: 'team_raid', teamRaidMode: 'ten_tails' } };
+  Object.assign(current.view.run!, { actionIndex: 0, actionTotal: 5, raidAlreadyRunning: true });
+  assert.equal(deriveTaskProgress(current).summary, '本次团本已跳过');
+  assert.equal(deriveTaskProgress(current).hint, '您有正在进行的团本，脚本无法自动完成本次任务。请等待团本结束后再申请。');
 });
 
 test('团本进度只统计明确的重试，匹配中退出广告房或久等换房不计次', () => {

@@ -450,11 +450,15 @@ test('工具只下发四档团本，拒绝指定难度、跨类型和额外扣�
   const options = { equipmentStamina: true, secretRealmMode: 'all', mainTask: 'team_raid', teamRaidMode: 'ten_tails' };
   const args = { userId, requestId, loginType: 'android_qq' };
   const valid = [options, { ...options, teamRaidMode: 'limbo' },
-    { ...options, teamRaidMode: 'shinobi_war' },
-    { ...options, teamRaidMode: 'tailed_beasts' }];
+    { ...options, teamRaidMode: 'shinobi_war', teamRaidRulesVersion: 2 },
+    { ...options, teamRaidMode: 'tailed_beasts', teamRaidRulesVersion: 2 }];
   for (const userOptions of valid) {
     const result = await call(base, 'request_qrcode', { ...args, userOptions });
     assert.deepEqual(result.userOptions, userOptions);
+  }
+  for (const teamRaidMode of ['shinobi_war', 'tailed_beasts']) {
+    const result = await call(base, 'request_qrcode', { ...args, userOptions: { ...options, teamRaidMode } });
+    assert.equal(result.code, 'RAID_RULES_CHANGED');
   }
   for (const userOptions of [{ ...options, mainTask: 'daily' }, { ...options, teamRaidMode: 'shinobi_war', teamRaidDifficulty: 'normal' },
     { ...options, teamRaidMode: 'pain' }, { ...options, teamRaidMode: 'shinobi_war', paid: true }]) {

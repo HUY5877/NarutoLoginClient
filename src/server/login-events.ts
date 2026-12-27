@@ -7,8 +7,17 @@ import { taskOccupiesAccount, type Status, type Task, type TaskService } from '.
 import { recentTaskEvents } from './recent-task-events.js';
 import { RUN_RETENTION_MS } from './task-state.js';
 import { loginFailure } from '../shared/task-errors.js';
-import { DEFAULT_USER_OPTIONS, type UserOptions } from '../shared/user-options.js';
+import { DEFAULT_USER_OPTIONS, isLegacyRaid, parseUserOptions, type UserOptions } from '../shared/user-options.js';
 import { DEFAULT_LOGIN_TYPE, type LoginType } from '../shared/login-types.js';
+
+export function parseApplicationOptions(input: unknown): UserOptions {
+  const options = parseUserOptions(input);
+  if (!options) throw new ApiError(400, '任务设置格式不正确，请检查主任务、装备栏体力开关和秘境刷取方式。', 'INVALID_USER_OPTIONS');
+  if (isLegacyRaid(options)) {
+    throw new ApiError(400, '忍界大战和尾兽战场现为修罗正式挑战，首次开启消耗 1 张挑战券。请刷新后重新选择。', 'RAID_RULES_CHANGED');
+  }
+  return options;
+}
 
 interface Options {
   store?: LoginEventStore;
