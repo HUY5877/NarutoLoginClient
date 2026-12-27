@@ -38,6 +38,9 @@ function fixture() {
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))[0] ?? null;
     },
     async markDispatched(id, _userId, now) { records.get(id)!.dispatchedAt = now.toISOString(); },
+    async markCancelled(id, _userId, now) {
+      Object.assign(records.get(id)!, { cancelled: true, status: 'failed', finishedAt: now.toISOString() });
+    },
     async updateStatus(id, _userId, status, now) {
       const record = records.get(id)!;
       record.status = status;
@@ -61,6 +64,32 @@ function fixture() {
   const service = () => new LoginEventService({ sessionTtlMs: 120000 }, { store, tasks, now: () => time });
   return { records, queue, submissions, store, tasks, service, advance(ms: number) { time += ms; } };
 }
+
+test('日常和周胜取消校验归属，重复请求不派发，旧申请不能刷新，可以发起新申请', async () => {
+  for (const mainTask of ['daily', 'arena_weekly'] as const) {
+    const f = fixture(), owner = randomUUID(), requestId = randomUUID();
+    let calls = 0;
+    Object.assign(f.tasks, { cancel: async (event: LoginEvent) => {
+      calls++;
+      assert.equal(event.userId, owner);
+      assert.equal(event.userOptions.mainTask, mainTask);
+      Object.assign(f.queue.get(event.id)!, { runStatus: 'interrupted', status: 'failed', errorCode: 'user_cancelled' });
+    } });
+    const service = f.service();
+    const task = await service.create(owner, requestId, { mainTask, equipmentStamina: true, secretRealmMode: 'all' });
+    await assert.rejects(service.cancel(task.id, randomUUID()), { code: 'TASK_RUN_NOT_FOUND' });
+    assert.equal(calls, 0);
+    const expected = { taskId: task.id, status: 'interrupted' };
+    assert.deepEqual(await service.cancel(task.id, owner), expected);
+    assert.deepEqual(await service.cancel(task.id, owner), expected);
+    assert.equal(calls, 1);
+    assert.equal(await service.getActive(owner), null);
+    assert.equal((await service.refresh(task.id, owner)).errorCode, 'user_cancelled');
+    assert.equal((await service.create(owner, requestId)).errorCode, 'user_cancelled');
+    assert.equal(f.submissions.length, 1);
+    assert.notEqual((await service.create(owner, randomUUID())).id, task.id);
+  }
+});
 
 test('恢复和复用始终沿用首次渠道，下一次新申请可选择另一渠道', async () => {
   for (const loginType of ['android_qq', 'ios_qq', 'android_wechat', 'ios_wechat'] as const) {

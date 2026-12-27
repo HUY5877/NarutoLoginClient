@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CalendarCheck, Check, ChevronDown, CircleAlert, ClipboardCheck, Cpu, LogOut, RefreshCw, ShieldCheck, Trophy, Users, X } from 'lucide-react';
+import { CalendarCheck, Check, ChevronDown, CircleAlert, ClipboardCheck, Cpu, LogOut, MessageSquarePlus, RefreshCw, ShieldCheck, Trophy, Users, X } from 'lucide-react';
+import { FeedbackDialog } from '@/components/feedback-dialog';
 import { AdminMonthlyStats } from '@/components/admin-monthly-stats';
 import { AdminDailyTasks } from '@/components/admin-daily-tasks';
 import { AdminUsers } from '@/components/admin-users';
@@ -49,6 +50,7 @@ export function AdminMenu({ userId, refreshAuth, mobileAccount }: {
   const [monthlyOpen, setMonthlyOpen] = useState(false);
   const [usersOpen, setUsersOpen] = useState(false);
   const [modelChannelsOpen, setModelChannelsOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>('pending');
   const [applications, setApplications] = useState<RegistrationApplication[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -73,6 +75,7 @@ export function AdminMenu({ userId, refreshAuth, mobileAccount }: {
     setMonthlyOpen(false);
     setUsersOpen(false);
     setModelChannelsOpen(false);
+    setFeedbackOpen(false);
     setApplications(null);
     setAccessLost(true);
     void refreshAuth();
@@ -196,6 +199,9 @@ export function AdminMenu({ userId, refreshAuth, mobileAccount }: {
           <DropdownMenuItem className="py-2" onSelect={() => { openingDialogRef.current = true; setOpen(true); }}>
             <ClipboardCheck aria-hidden="true" />注册申请审核
           </DropdownMenuItem>
+          <DropdownMenuItem className="py-2" onSelect={() => { openingDialogRef.current = true; setFeedbackOpen(true); }}>
+            <MessageSquarePlus aria-hidden="true" />意见反馈审核
+          </DropdownMenuItem>
           <DropdownMenuItem className="py-2" onSelect={() => { openingDialogRef.current = true; setDailyOpen(true); }}>
             <CalendarCheck aria-hidden="true" />近七天扫码情况
           </DropdownMenuItem>
@@ -287,6 +293,7 @@ export function AdminMenu({ userId, refreshAuth, mobileAccount }: {
       {monthlyOpen && <AdminMonthlyStats open={monthlyOpen} onOpenChange={setMonthlyOpen} onAccessLost={loseAccess} returnFocus={returnFocus} />}
       <AdminUsers open={usersOpen} onOpenChange={setUsersOpen} currentUserId={userId} onAccessLost={loseAccess} refreshAuth={refreshAuth} returnFocus={returnFocus} />
       {modelChannelsOpen && <AdminModelChannels open={modelChannelsOpen} onOpenChange={setModelChannelsOpen} onAccessLost={loseAccess} returnFocus={returnFocus} />}
+      {feedbackOpen && <FeedbackDialog admin onClose={() => setFeedbackOpen(false)} onAccessLost={loseAccess} returnFocus={returnFocus} />}
     </>
   );
 }

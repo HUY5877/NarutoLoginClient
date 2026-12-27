@@ -2,6 +2,7 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createClient } from 'redis';
 import type { Config } from './config.js';
 import { ApiError } from './errors.js';
+import { CANCELLATION_WINDOW_MS } from '../shared/cancellation.js';
 import { logBackend } from './logging.js';
 import { loginFailure, type TaskFailureCode } from '../shared/task-errors.js';
 import { parseUserOptions, type UserOptions } from '../shared/user-options.js';
@@ -38,6 +39,7 @@ export function taskOccupiesAccount(task: Task, now: number): boolean {
     && (task.loginAuthorized === true || Date.parse(task.expiresAt) > now);
 }
 interface StoredTask extends Omit<Task, 'status'> {
+  cancelledAt?: string;
   status: Status | RunStatus; userId?: string; tokenHash: string; loginExpiresAt?: string;
   taskId?: string; authorizedAt?: string; startedAt?: string | null; scanCapturedAt?: string;
 }
@@ -125,6 +127,34 @@ return 1
 `;
 
 const statuses = new Set<string>([...runStatuses, 'qr_ready']);
+// The claim and worker updates check the same run. A queued envelope can stay
+// in the FIFO: the worker discards it without starting an emulator.
+const cancelScript = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then return -1 end
+local run = cjson.decode(raw)
+if run.id ~= ARGV[1] or run.taskId ~= ARGV[1] or run.userId ~= ARGV[2]
+  or run.createdAt ~= ARGV[3] then return -1 end
+if run.status == 'interrupted' and (run.cancelledAt or run.errorCode == 'user_cancelled') then return 2 end
+local active = {queued=true, starting_emulator=true, opening_game=true, preparing_qr=true,
+  waiting_scan=true, qr_ready=true, finishing_login=true, running_daily=true}
+if not active[run.status] then return -2 end
+if ARGV[4] >= ARGV[5] then return -3 end
+if run.status ~= 'finishing_login' and run.status ~= 'running_daily' and run.loginAuthorized ~= true
+    and type(run.authorizedAt) ~= 'string' and type(run.startedAt) ~= 'string'
+    and (run.loginExpiresAt or run.expiresAt) <= ARGV[4] then return -2 end
+local owner = redis.call('GET', KEYS[2])
+run.status = 'interrupted'
+run.errorCode = 'user_cancelled'
+run.cancelledAt = ARGV[4]
+run.updatedAt = ARGV[4]
+run.finishedAt = ARGV[4]
+run.refreshRequestId = nil
+redis.call('SET', KEYS[1], cjson.encode(run), 'KEEPTTL')
+if owner == ARGV[1] then redis.call('DEL', KEYS[2]) end
+redis.call('DEL', KEYS[3])
+return 1
+`;
 // Coalesce clicks across tabs. Only the owning worker acknowledges this command
 // after the replacement image has been uploaded; reads never consume it.
 const refreshScript = `
@@ -324,6 +354,18 @@ export class TaskService {
     return task.status === 'failed' || task.status === 'expired' ? null : task;
   }
 
+  async cancel({ id, userId, createdAt }: Submission): Promise<void> {
+    const deadline = new Date(Date.parse(createdAt) + CANCELLATION_WINDOW_MS).toISOString();
+    const result = await this.request((driver, signal) => driver.eval(cancelScript, {
+      keys: [this.runKey(id), this.activeKey(userId), `${this.config.redisQueueKey}:refresh:${id}`],
+      arguments: [id, userId, createdAt, new Date(this.now()).toISOString(), deadline],
+    }, signal));
+    if (result === -1) throw new ApiError(404, '申请不存在或已失效。', 'TASK_RUN_NOT_FOUND');
+    if (result === -2) throw new ApiError(409, '任务已经结束，无法取消。', 'TASK_NOT_RUNNING');
+    if (result === -3) throw new ApiError(409, '提交申请已满 10 分钟，无法取消。', 'CANCEL_WINDOW_EXPIRED');
+    if (result !== 1 && result !== 2) throw invalidSession();
+  }
+
   async requestRefresh(id: string, userId: string): Promise<Task> {
     const requestId = randomUUID(), requestedAt = new Date(this.now()).toISOString();
     const result = await this.request((driver, signal) => driver.eval(refreshScript, {
@@ -356,7 +398,7 @@ export class TaskService {
       ...(record.refreshRequestId ? { refreshRequestId: record.refreshRequestId } : {}),
       ...(record.qrRevision ? { qrRevision: record.qrRevision } : {}),
       ...(record.userOptions ? { userOptions: record.userOptions } : {}),
-      ...(status === 'failed' ? loginFailure(record.errorCode) : {}) };
+      ...(status === 'failed' ? loginFailure(record.cancelledAt ? 'user_cancelled' : record.errorCode) : {}) };
   }
 
   close() {

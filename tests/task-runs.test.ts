@@ -61,6 +61,18 @@ test('原团本重连的跳过原因可随任务状态返回，无需等待执�
   f.service.close();
 });
 
+test('用户取消记录在旧执行端回写或 Redis 记录过期后仍可辨认', async () => {
+  const f = fixture();
+  f.setSnapshot([JSON.stringify({ ...run, status: 'interrupted', errorCode: 'admin_interrupted', cancelledAt: at }), [], '', 0, 0]);
+  assert.equal((await f.service.getEvents(id, owner)).run?.errorCode, 'user_cancelled');
+  f.records.set(id, { ...event, status: 'failed', finishedAt: at, cancelled: true });
+  f.setSnapshot([null, [], '', 0, 0]);
+  const result = (await f.service.getHistory(owner)).items[0];
+  assert.equal(result.run?.status, 'interrupted');
+  assert.equal(result.run?.errorCode, 'user_cancelled');
+  f.service.close();
+});
+
 test('administrator summary reads use one bounded GET batch and omit worker logs and private fields', async () => {
   const f = fixture();
   const otherId = '123e4567-e89b-42d3-a456-426614174001';

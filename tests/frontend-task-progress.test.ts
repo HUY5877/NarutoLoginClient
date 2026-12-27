@@ -18,6 +18,16 @@ function input(status?: RunStatus, patch: Partial<ProgressInput> = {}): Progress
 }
 const states = (value: ProgressInput) => deriveTaskProgress(value).steps.map(step => step.state);
 
+test('用户取消优先于授权、排队和旧进度，不显示为登录失败或任务成功', () => {
+  for (const status of ['queued', 'waiting_scan', 'running_daily'] as const) {
+    const local = input(status, { phase: 'failed', session: { ...session, status: 'failed', errorCode: 'user_cancelled' } });
+    assert.equal(deriveTaskProgress(local).summary, '申请已取消');
+    const remote = input('interrupted', { phase: 'login_confirmed' });
+    Object.assign(remote.view.run!, { errorCode: 'user_cancelled', startedAt: at, secretRealmCompletedAt: at });
+    assert.equal(deriveTaskProgress(remote).summary, '申请已取消');
+  }
+});
+
 test('refresh pending overrides an older waiting_scan snapshot, while authorization wins without waiting for logs', () => {
   const refreshing = input('waiting_scan', { phase: 'preparing_qr', session: { ...session, refreshRequestId: 'pending' } });
   assert.deepEqual(states(refreshing), ['completed', 'active', 'pending']);

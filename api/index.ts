@@ -23,6 +23,7 @@ const mcpBindings = new McpQqBindingService(config, { beforeInitialize: () => au
 const qqGroups = new QqGroupDiscoveryService(config);
 const app = createApp(config, {
   achievements: store,
+  feedback: store,
   mcpBindings,
   events: new LoginEventService(config, { store, tasks }),
   runs,

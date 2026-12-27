@@ -28,7 +28,7 @@ export const dailyStatusLabels = {
   queued: '排队中', starting_emulator: '启动模拟器', opening_game: '打开游戏',
   preparing_qr: '生成二维码', waiting_scan: '等待扫码', finishing_login: '进入游戏',
   running_daily: '刷日常中', completed: '已完成', failed: '失败',
-  interrupted: '已中断', expired: '已过期', unavailable: '执行记录不可用',
+  interrupted: '已中断', cancelled: '用户已取消', expired: '已过期', unavailable: '执行记录不可用',
 } as const;
 export type DailyStatus = keyof typeof dailyStatusLabels;
 export interface DailyTask {
@@ -48,7 +48,7 @@ export interface DailyTask {
 /** Public execution fields used to update the administrator's cached list. */
 export interface DailyTaskRun {
   taskId: string;
-  status: Exclude<DailyStatus, 'unavailable'>;
+  status: Exclude<DailyStatus, 'unavailable' | 'cancelled'>;
   startedAt: string | null;
   finishedAt: string | null;
   authorizedAt?: string;
@@ -63,7 +63,8 @@ export function withDailyTaskRun(task: DailyTask, run: DailyTaskRun | null): Dai
   if (!run || run.taskId !== task.id) return { ...task };
   const milestoneAt = getDailyMilestoneAt(run, task.userOptions);
   const milestoneCompleted = Boolean(milestoneAt && ['failed', 'interrupted', 'expired'].includes(run.status));
-  const status = milestoneCompleted ? 'completed' : run.status;
+  const status = run.status === 'interrupted' && run.errorCode === 'user_cancelled'
+    ? 'cancelled' : milestoneCompleted ? 'completed' : run.status;
   const result: DailyTask = {
     ...task,
     scannedAt: run.authorizedAt ?? task.scannedAt,

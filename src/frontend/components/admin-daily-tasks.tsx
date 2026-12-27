@@ -98,8 +98,8 @@ export function AdminDailyTasks({ open, onOpenChange, onAccessLost, returnFocus 
           <Table className="min-w-260">
             <TableCaption className="sr-only">近七天扫码情况 · 刷{taskLabel}，所有时间均为北京时间</TableCaption>
             <TableHeader className="bg-secondary/50"><TableRow>
-              <TableHead className="pl-4">用户</TableHead><TableHead>登录渠道</TableHead><TableHead>申请时间</TableHead>
-              <TableHead>扫描完成时间</TableHead><TableHead>脚本执行完成时间</TableHead><TableHead>任务状态</TableHead><TableHead className="pr-4">操作</TableHead>
+              <TableHead scope="col" className="pl-4">用户</TableHead><TableHead scope="col">登录渠道</TableHead><TableHead scope="col">申请时间</TableHead>
+              <TableHead scope="col">扫描完成时间</TableHead><TableHead scope="col">脚本执行完成时间</TableHead><TableHead scope="col">任务状态</TableHead><TableHead scope="col" className="pr-4">操作</TableHead>
             </TableRow></TableHeader>
             <TableBody>{data.items.map(task => <TableRow key={task.id}>
               <TableCell className="max-w-44 py-4 pl-4">

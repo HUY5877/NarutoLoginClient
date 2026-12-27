@@ -107,6 +107,27 @@ async function withApi(deps: Partial<Dependencies>, run: (base: string) => Promi
   finally { server.closeAllConnections(); await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 }
 
+test('取消只能使用登录身份和路径中的申请，拒绝伪造身份、匿名、跨站与非法编号', async () => {
+  const calls: string[] = [];
+  await withApi({ events: events({ cancel: async (taskId, owner) => {
+    calls.push(owner);
+    if (owner !== user.id) throw new ApiError(404, '申请不存在。', 'TASK_RUN_NOT_FOUND');
+    return { taskId, status: 'interrupted' };
+  } }) }, async base => {
+    const url = `${base}/api/login-sessions/${id}/cancel`;
+    assert.equal((await fetch(url, { ...post, headers: jsonHeaders })).status, 401);
+    assert.equal((await fetch(url, { ...post, headers: { ...post.headers, Origin: 'https://other.invalid' } })).status, 403);
+    assert.equal((await fetch(url.replace(id, 'invalid'), post)).status, 400);
+    const body = JSON.stringify({ userId: user.id, taskId: requestId });
+    const other = await fetch(url, { ...post, headers: { ...otherHeaders, ...jsonHeaders }, body });
+    assert.equal(other.status, 404);
+    assert.equal((await other.json()).code, 'TASK_RUN_NOT_FOUND');
+    const result = await fetch(url, { ...post, body });
+    assert.deepEqual(await result.json(), { taskId: id, status: 'interrupted' });
+    assert.deepEqual(calls, [otherUser.id, user.id]);
+  });
+});
+
 test('刷新接口使用 Cookie 账户与路径任务 ID，拒绝匿名、跨站及其他用户任务', async () => {
   const calls: string[] = [];
   await withApi({ events: events({ refresh: async (taskId, ownerId) => {
