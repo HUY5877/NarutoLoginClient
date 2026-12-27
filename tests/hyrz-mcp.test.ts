@@ -441,6 +441,37 @@ test('hyrz 申请保留幂等ID并报告已有任务的真实参数，不假称�
   assert.equal(submitted[0][3], 'android_wechat');
 });
 
+test('工具只下发四档团本，拒绝指定难度、跨类型和额外扣券参数', async t => {
+  const deps = dependencies();
+  const submitted: unknown[] = [];
+  deps.events.create = async (...args) => {
+    submitted.push(args[2]);
+    return { ...task, userOptions: args[2] } as never;
+  };
+  const base = await fixture(t, deps);
+  const options = { equipmentStamina: true, secretRealmMode: 'all', mainTask: 'team_raid', teamRaidMode: 'ten_tails' };
+  const args = { userId, requestId, loginType: 'android_qq' };
+  const valid = [options, { ...options, teamRaidMode: 'limbo' },
+    { ...options, teamRaidMode: 'shinobi_war', teamRaidRulesVersion: 2 },
+    { ...options, teamRaidMode: 'tailed_beasts', teamRaidRulesVersion: 2 }];
+  for (const userOptions of valid) {
+    const result = await call(base, 'request_qrcode', { ...args, userOptions });
+    assert.deepEqual(result.userOptions, userOptions);
+  }
+  for (const teamRaidMode of ['shinobi_war', 'tailed_beasts']) {
+    const result = await call(base, 'request_qrcode', { ...args, userOptions: { ...options, teamRaidMode } });
+    assert.equal(result.code, 'RAID_RULES_CHANGED');
+  }
+  for (const userOptions of [{ ...options, mainTask: 'daily' }, { ...options, teamRaidMode: 'shinobi_war', teamRaidDifficulty: 'normal' },
+    { ...options, teamRaidMode: 'pain' }, { ...options, teamRaidMode: 'shinobi_war', paid: true }]) {
+    const response = await payload(await rpc(base, 'tools/call', {
+      name: 'request_qrcode', arguments: { ...args, userOptions },
+    }));
+    assert.ok(response.result, JSON.stringify(response));
+  }
+  assert.deepEqual(submitted, valid);
+});
+
 test('取消申请在新旧协议均先验证本人绑定，只取消指定的原任务', async t => {
   const deps = dependencies();
   const owner = 'abcdef00-abcd-4bcd-abcd-abcdef123456';

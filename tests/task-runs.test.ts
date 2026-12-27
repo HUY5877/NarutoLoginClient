@@ -49,6 +49,18 @@ function fixture() {
     get calls() { return calls; }, get connections() { return connections; }, get destroyed() { return destroyed; } };
 }
 
+test('原团本重连的跳过原因可随任务状态返回，无需等待执行日志', async () => {
+  const f = fixture();
+  const state = { ...run, status: 'completed', finishedAt: at, actionIndex: 0, actionTotal: 5 };
+  f.setSnapshot([JSON.stringify({ ...state, raidAlreadyRunning: true }), [], '', 0, 0]);
+  assert.equal((await f.service.getEvents(id, owner)).run?.raidAlreadyRunning, true);
+  for (const invalid of ['true', 1, {}]) {
+    f.setSnapshot([JSON.stringify({ ...state, raidAlreadyRunning: invalid }), [], '', 0, 0]);
+    await assert.rejects(f.service.getEvents(id, owner), { status: 502 });
+  }
+  f.service.close();
+});
+
 test('用户取消记录在旧执行端回写或 Redis 记录过期后仍可辨认', async () => {
   const f = fixture();
   f.setSnapshot([JSON.stringify({ ...run, status: 'interrupted', errorCode: 'admin_interrupted', cancelledAt: at }), [], '', 0, 0]);

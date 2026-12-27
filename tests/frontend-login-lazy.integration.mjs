@@ -145,12 +145,17 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
     }
 
     await run('取消申请在扫码窗口和任务台可用，取消后允许重新配置，满十分钟隐藏', async () => {
-      for (const [mainTask, status, width] of [['daily', 'queued', 1280], ['arena_weekly', 'running_daily', 375]]) {
+      for (const [mainTask, status, width, title, extra] of [
+        ['daily', 'queued', 1280, /日常任务/, {}],
+        ['arena_weekly', 'running_daily', 375, /决斗场周胜/, {}],
+        ['team_raid', 'running_daily', 390, /团队副本 · 尾兽战场 · 修罗/,
+          { teamRaidMode: 'tailed_beasts', teamRaidRulesVersion: 2 }],
+      ]) {
         const f = await fixture({ viewport: { width, height: 750 } });
         try {
           let cancelled = false;
           const task = { ...session(status === 'queued' ? 'queued' : 'qr_ready', Date.now() + 600000),
-            userOptions: { mainTask, equipmentStamina: true, secretRealmMode: 'all' } };
+            userOptions: { mainTask, equipmentStamina: true, secretRealmMode: 'all', ...extra } };
           const snapshot = () => ({ taskId: task.id, updatedAt: task.createdAt,
             startedAt: status === 'queued' ? null : task.createdAt,
             finishedAt: cancelled ? new Date().toISOString() : null,
@@ -168,7 +173,7 @@ test('QR sessions load only after an explicit click', { skip: unavailable || fal
           const cancel = f.page.getByRole('button', { name: '取消申请', exact: true });
           await cancel.click();
           const dialog = f.page.getByRole('alertdialog');
-          await dialog.getByText(mainTask === 'daily' ? /日常任务/ : /决斗场周胜/).waitFor();
+          await dialog.getByText(title).waitFor();
           await dialog.getByRole('button', { name: '保留申请' }).click();
           assert.equal(cancelled, false);
           await cancel.click();

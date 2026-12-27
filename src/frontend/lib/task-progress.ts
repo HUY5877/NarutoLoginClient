@@ -3,8 +3,8 @@ import { emptyTaskRun, type TaskRun, type TaskRunView } from './task-run';
 import { taskFailureMessage } from '../../shared/task-errors';
 import { DEFAULT_LOGIN_TYPE, loginScanApp } from '../../shared/login-types';
 import { deriveDailyCompletion } from './daily-completion';
-import { getMainTask, type MainTask } from '../../shared/user-options';
-import { mainTaskFailureMessage } from './main-task';
+import { getMainTask, type MainTask, type UserOptions } from '../../shared/user-options';
+import { isSkippedTeamRaid, mainTaskFailureMessage, raidTitle, teamRaidSkipHint, teamRaidStep } from './main-task';
 
 export type StepState = 'pending' | 'active' | 'completed' | 'failed';
 export interface ProgressStep {
@@ -20,6 +20,7 @@ export interface ProgressInput {
   view: TaskRunView;
   awaitingSubmission?: boolean;
   mainTask?: MainTask;
+  userOptions?: UserOptions;
 }
 export function hasGameAuthorization(run: TaskRun | null): boolean {
   return Boolean(run && (run.authorizedAt || run.startedAt || ['finishing_login', 'running_daily'].includes(run.status)));
@@ -52,8 +53,12 @@ export function deriveTaskProgress(input: ProgressInput) {
   const run = view.run && view.task?.id === view.run.taskId ? view.run : null;
   const mainTask = view.task ? getMainTask(view.task.userOptions)
     : session ? getMainTask(session.userOptions) : input.mainTask ?? 'daily';
-  const arena = mainTask === 'arena_weekly';
-  const taskName = arena ? '决斗场周胜任务' : '日常任务';
+  const options = view.task?.userOptions ?? session?.userOptions ?? input.userOptions;
+  const { taskName, shortName, statusName, completed } = {
+    daily: { taskName: '日常任务', shortName: '日常', statusName: '脚本', completed: '本次日常已完成' },
+    arena_weekly: { taskName: '决斗场周胜任务', shortName: '周胜任务', statusName: '周胜任务', completed: '本次周胜已完成' },
+    team_raid: { taskName: `团队副本「${raidTitle(options)}」`, shortName: '团队副本', statusName: '团队副本', completed: '本次团队副本任务已结束' },
+  }[mainTask];
   const steps: ProgressStep[] = [
     { id: 'submission', title: '申请任务', state: task ? 'completed' : resolving ? 'active' : 'pending',
       description: task ? '申请已提交' : resolving ? phase === 'submitting' ? '正在提交申请' : '正在查询已有申请'
@@ -87,9 +92,10 @@ export function deriveTaskProgress(input: ProgressInput) {
     qr.state = 'completed';
     qr.description = '扫码登录已确认';
     if (run.status === 'completed') {
+      const skipped = isSkippedTeamRaid(mainTask, run);
       script.state = 'completed';
-      script.description = arena ? '本次周胜已完成' : '本次日常已完成';
-      summary = '任务已完成'; tone = 'success'; hint = script.description;
+      script.description = skipped ? teamRaidSkipHint(view.logs, options, run) : completed;
+      summary = skipped ? '本次团本已跳过' : '任务已完成'; tone = 'success'; hint = script.description;
     } else if (initialCompletion) {
       script.state = initialCompletion.state;
       script.description = initialCompletion.description;
@@ -98,22 +104,24 @@ export function deriveTaskProgress(input: ProgressInput) {
       script.state = 'failed';
       script.description = mainTaskFailureMessage(mainTask, run.errorCode,
         run.status === 'interrupted' ? '脚本执行已中断，请查看下方执行记录。' : '脚本执行失败，请查看下方执行记录。');
-      summary = arena ? '周胜任务执行失败' : '脚本执行失败'; tone = 'danger'; hint = script.description;
+      summary = `${statusName}执行失败`; tone = 'danger'; hint = script.description;
     } else if (!scriptStarted) {
       script.state = 'active';
       script.description = `正在进入游戏，准备执行${taskName}`;
-      summary = '正在进入游戏'; hint = arena ? '授权已经完成，无需再次扫码；进入游戏后继续执行周胜任务。' : '授权已经完成，无需再次扫码；进入游戏后继续执行日常。';
+      summary = '正在进入游戏'; hint = `授权已经完成，无需再次扫码；进入游戏后继续执行${shortName}。`;
     } else {
       script.state = 'active';
-      script.description = `正在执行${taskName}`;
-      summary = arena ? '周胜任务执行中' : '脚本执行中'; hint = `二维码到期不影响已经开始的${taskName}。`;
+      const step = teamRaidStep(mainTask, run, view.logs);
+      script.description = step ? `${taskName} · ${step}` : `正在执行${taskName}`;
+      summary = `${statusName}执行中`;
+      hint = step ? script.description : `二维码到期不影响已经开始的${taskName}。`;
     }
     return { steps, summary, tone, hint, taskId: task.id, mainTask };
   }
 
   if (phase === 'login_confirmed' || session?.loginAuthorized) {
     qr.state = 'completed'; qr.description = '扫码登录已确认';
-    script.state = 'active'; script.description = arena ? '正在进入游戏并准备执行周胜任务' : '正在进入游戏并准备执行日常';
+    script.state = 'active'; script.description = `正在进入游戏并准备执行${shortName}`;
     summary = '正在进入游戏'; hint = '授权已经完成，无需再次扫码。';
   } else if (hasCapturedScan(input)) {
     qr.state = 'completed'; qr.description = '已收到扫码结果';

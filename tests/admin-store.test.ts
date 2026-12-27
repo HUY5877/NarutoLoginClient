@@ -158,7 +158,7 @@ test('store defends self mutations and missing targets and deletes through the e
 test('扫码列表只执行一次全量查询，按主任务过滤且不读取内部凭证', async t => {
   const f = fixture(t), start = new Date('2026-10-07T16:00:00Z'), end = new Date('2026-10-08T16:00:00Z');
   await f.store.initialize();
-  for (const mainTask of [undefined, 'daily', 'arena_weekly'] as const) {
+  for (const mainTask of [undefined, 'daily', 'arena_weekly', 'team_raid'] as const) {
     f.calls.length = 0;
     const result = await f.store.listDailyEvents(start, end, mainTask);
     assert.equal(result.total, 1); assert.equal(result.items[0].createdAt, now.toISOString());

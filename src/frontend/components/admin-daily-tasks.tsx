@@ -6,6 +6,7 @@ import type { MainTask } from '../../shared/user-options';
 import { useAdminDailyTasks } from '@/hooks/use-admin-daily-tasks';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { adminTaskStatusLabel, formatAdminDate } from '@/lib/admin';
+import { raidTitle } from '@/lib/main-task';
 import { AdminError, AdminLoading, AdminPagination } from '@/components/admin-common';
 import { AdminTaskLogDetails } from '@/components/admin-task-log-details';
 import { AdminTaskInterrupt } from '@/components/admin-task-interrupt';
@@ -52,7 +53,7 @@ export function AdminDailyTasks({ open, onOpenChange, onAccessLost, returnFocus 
   useEffect(() => { if (data && page !== data.page) setPage(data.page); }, [data?.page, page]);
   const dates = Array.from({ length: 7 }, (_, index) => new Date(Date.parse(today) - index * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
   const dateLabel = selectedDate === 'all' ? `${dates[6]} — ${today}` : selectedDate ?? today;
-  const taskLabel = mainTask === 'arena_weekly' ? '周胜' : '日常';
+  const taskLabel = { daily: '日常', arena_weekly: '周胜', team_raid: '团本' }[mainTask];
   function interruptionSubmitted(username: string) {
     setNotice(`已提交「${username}」的中断请求。执行端将在下一次状态更新时停止。`);
     reloadRuns();
@@ -80,6 +81,7 @@ export function AdminDailyTasks({ open, onOpenChange, onAccessLost, returnFocus 
             <SelectContent position="popper" align="start">
               <SelectItem value="daily" className="min-h-11 md:min-h-0">刷日常</SelectItem>
               <SelectItem value="arena_weekly" className="min-h-11 md:min-h-0">刷周胜</SelectItem>
+              <SelectItem value="team_raid" className="min-h-11 md:min-h-0">团队副本</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -96,12 +98,13 @@ export function AdminDailyTasks({ open, onOpenChange, onAccessLost, returnFocus 
           <Table className="min-w-260">
             <TableCaption className="sr-only">近七天扫码情况 · 刷{taskLabel}，所有时间均为北京时间</TableCaption>
             <TableHeader className="bg-secondary/50"><TableRow>
-              <TableHead className="pl-4">用户</TableHead><TableHead>登录渠道</TableHead><TableHead>申请时间</TableHead>
-              <TableHead>扫描完成时间</TableHead><TableHead>脚本执行完成时间</TableHead><TableHead>任务状态</TableHead><TableHead className="pr-4">操作</TableHead>
+              <TableHead scope="col" className="pl-4">用户</TableHead><TableHead scope="col">登录渠道</TableHead><TableHead scope="col">申请时间</TableHead>
+              <TableHead scope="col">扫描完成时间</TableHead><TableHead scope="col">脚本执行完成时间</TableHead><TableHead scope="col">任务状态</TableHead><TableHead scope="col" className="pr-4">操作</TableHead>
             </TableRow></TableHeader>
             <TableBody>{data.items.map(task => <TableRow key={task.id}>
               <TableCell className="max-w-44 py-4 pl-4">
                 <div className="truncate font-medium" title={task.note?.trim() || task.username}>{task.note?.trim() || task.username}</div>
+                {task.mainTask === 'team_raid' && <span className="text-xs text-muted-foreground">{raidTitle(task.userOptions)}</span>}
               </TableCell>
               <TableCell className="whitespace-nowrap text-xs">{loginTypeLabels[task.loginType ?? DEFAULT_LOGIN_TYPE]}</TableCell>
               <TableCell className="whitespace-nowrap text-xs tabular-nums">{formatAdminDate(task.requestedAt)}</TableCell>
@@ -121,6 +124,12 @@ export function AdminDailyTasks({ open, onOpenChange, onAccessLost, returnFocus 
               <TaskStatus status={task.status} mainTask={task.mainTask} loading={statusLoading} className="shrink-0" />
             </div>
             <dl className="space-y-2 text-xs leading-5">
+              {task.mainTask === 'team_raid' && (
+                <div className="flex justify-between gap-2">
+                  <dt className="text-muted-foreground">团队副本</dt>
+                  <dd>{raidTitle(task.userOptions)}</dd>
+                </div>
+              )}
               <div className="grid grid-cols-[4rem_minmax(0,1fr)] gap-2">
                 <dt className="text-muted-foreground">登录渠道</dt>
                 <dd className="text-right">{loginTypeLabels[task.loginType ?? DEFAULT_LOGIN_TYPE]}</dd>

@@ -776,13 +776,17 @@ test('已失败申请的明确安全原因不被原二维码到期覆盖，不�
   });
 });
 
-test('主任务通过 userOptions 传入日常或周胜，缺省保持旧请求且非法选择不派发', async () => {
+test('主任务通过 userOptions 传入日常、周胜或团本，缺省保持旧请求且非法选择不派发', async () => {
   const received: unknown[] = [];
   await withApi({ events: events({ create: async (_userId, _requestId, userOptions) => {
     received.push(userOptions);
     return { ...baseTask, userOptions };
   } }) }, async base => {
-    for (const selected of [{}, { mainTask: 'daily' }, { mainTask: 'arena_weekly' }]) {
+    for (const selected of [{}, { mainTask: 'daily' }, { mainTask: 'arena_weekly' },
+      { mainTask: 'team_raid', teamRaidMode: 'ten_tails' },
+      { mainTask: 'team_raid', teamRaidMode: 'limbo' },
+      { mainTask: 'team_raid', teamRaidMode: 'shinobi_war', teamRaidRulesVersion: 2 },
+      { mainTask: 'team_raid', teamRaidMode: 'tailed_beasts', teamRaidRulesVersion: 2 }]) {
       const userOptions = { equipmentStamina: true, secretRealmMode: 'all', ...selected };
       const response = await fetch(`${base}/api/login-sessions`, { ...post,
         body: JSON.stringify({ requestId, userOptions }) });
@@ -796,7 +800,24 @@ test('主任务通过 userOptions 传入日常或周胜，缺省保持旧请求�
       assert.equal(response.status, 400, JSON.stringify(mainTask));
       assert.equal((await response.json() as { code: string }).code, 'INVALID_USER_OPTIONS');
     }
-    assert.equal(received.length, 3, 'invalid main tasks must not reserve or dispatch a task');
+    for (const teamRaidMode of ['shinobi_war', 'tailed_beasts']) {
+      const response = await fetch(`${base}/api/login-sessions`, { ...post,
+        body: JSON.stringify({ requestId, userOptions: { mainTask: 'team_raid', teamRaidMode } }) });
+      assert.equal(response.status, 400);
+      assert.equal((await response.json() as { code: string }).code, 'RAID_RULES_CHANGED');
+    }
+    for (const userOptions of [{ mainTask: 'daily', teamRaidMode: 'ten_tails' },
+      { mainTask: 'arena_weekly', teamRaidMode: 'ten_tails' }, { teamRaidMode: 'ten_tails' },
+      { mainTask: 'team_raid', teamRaidMode: 'pain' },
+      { mainTask: 'team_raid', teamRaidMode: 'tailed_beasts', teamRaidDifficulty: 'normal' },
+      { mainTask: 'team_raid', teamRaidMode: 'shinobi_war', practice: false },
+      { mainTask: 'team_raid', teamRaidMode: 'other' }, { mainTask: 'team_raid', practice: true }]) {
+      const response = await fetch(`${base}/api/login-sessions`, { ...post,
+        body: JSON.stringify({ requestId, userOptions }) });
+      assert.equal(response.status, 400);
+      assert.equal((await response.json() as { code: string }).code, 'INVALID_USER_OPTIONS');
+    }
+    assert.equal(received.length, 7, 'invalid main tasks must not reserve or dispatch a task');
   });
 });
 

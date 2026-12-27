@@ -1,11 +1,13 @@
-import { ListChecks, LockKeyhole, Swords } from 'lucide-react';
+import { ListChecks, LockKeyhole, Swords, UsersRound } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react';
 import type { MainTask } from '../../shared/user-options';
+import { mainTaskLabels } from '@/lib/main-task';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const choices = [
-  { value: 'daily', title: '日常任务', Icon: ListChecks },
-  { value: 'arena_weekly', title: '决斗场周胜', Icon: Swords },
+  { value: 'daily', Icon: ListChecks },
+  { value: 'arena_weekly', Icon: Swords },
+  { value: 'team_raid', Icon: UsersRound },
 ] as const;
 
 export function MainTaskSwitch({ value, disabled, locked = false, onChange, children }: {
@@ -24,8 +26,12 @@ export function MainTaskSwitch({ value, disabled, locked = false, onChange, chil
     const selected = list?.querySelector<HTMLElement>('[data-state="active"]');
     if (!list || !selected) return;
     const updateInk = () => {
-      list.style.setProperty('--ink-left', `${selected.offsetLeft}px`);
-      list.style.setProperty('--ink-width', `${selected.offsetWidth}px`);
+      // 窗口变窄时，旧下划线也要随标签栏缩放，避免动画移到“任务进行中”下方。
+      const width = list.clientWidth;
+      if (!width) return;
+      const right = Math.max(0, width - selected.offsetLeft - selected.offsetWidth);
+      list.style.setProperty('--ink-left', `${selected.offsetLeft / width * 100}%`);
+      list.style.setProperty('--ink-right', `${right / width * 100}%`);
     };
     updateInk();
     const resize = new ResizeObserver(updateInk);
@@ -56,10 +62,10 @@ export function MainTaskSwitch({ value, disabled, locked = false, onChange, chil
       activationMode="manual" className="main-task-tabs workbench">
     <div className="main-task-navigation">
       <TabsList ref={tabList} variant="line" aria-label="主任务" className="main-task-list">
-        {choices.map(({ value: task, title, Icon }) => <TabsTrigger key={task} value={task}
+        {choices.map(({ value: task, Icon }) => <TabsTrigger key={task} value={task}
           disabled={disabled || locked} aria-controls={panelId} className="main-task-trigger">
           <Icon aria-hidden="true" className="size-4" />
-          {title}
+          {mainTaskLabels[task]}
         </TabsTrigger>)}
         <span className="workbench-tab-ink" aria-hidden="true" />
       </TabsList>

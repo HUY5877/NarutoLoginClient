@@ -30,6 +30,7 @@ import { MobileTaskSheet } from '@/components/mobile-task-sheet';
 import { TaskRecordList } from '@/components/task-record-list';
 import { SiteEnvironmentBadge } from '@/components/site-environment-badge';
 import { SiteAchievement } from '@/components/site-achievement';
+import { isSkippedTeamRaid, mainTaskTitle } from '@/lib/main-task';
 import { MainTaskSwitch } from '@/components/main-task-switch';
 import { QrAuthorizationDialog } from '@/components/qr-authorization-dialog';
 import { CancelApplication } from '@/components/cancel-application';
@@ -79,7 +80,8 @@ import { deriveTaskProgress, hasCapturedScan, hasGameAuthorization, selectProgre
 import { isRunTerminal } from '@/lib/task-run';
 import { deriveDailyCompletion } from '@/lib/daily-completion';
 import { villageCopy } from '@/lib/village-copy';
-import { DEFAULT_USER_OPTIONS, getMainTask, parseUserOptions, type SecretRealmMode } from '../shared/user-options';
+import { DEFAULT_USER_OPTIONS, defaultRaidMode, getMainTask, isLegacyRaid, parseUserOptions,
+  teamRaidModes, teamRaids, withMainTask, type SecretRealmMode } from '../shared/user-options';
 import { DEFAULT_LOGIN_TYPE, loginTypes, loginTypeLabels, loginScanApp, parseLoginType } from '../shared/login-types';
 
 const secretRealmChoices: Array<{ value: SecretRealmMode; title: string }> = [
@@ -165,6 +167,7 @@ export default function App() {
     userOptions,
     canEditUserOptions,
     setMainTask,
+    setTeamRaid,
     setEquipmentStamina,
     setSecretRealmMode,
     loginType,
@@ -211,13 +214,19 @@ export default function App() {
   const displayedUserOptions = restoringAuthorizedRun
     ? parseUserOptions(visibleRun.task?.userOptions) ?? DEFAULT_USER_OPTIONS : userOptions;
   const mainTask = getMainTask(displayedUserOptions);
-  const isArenaWeekly = mainTask === 'arena_weekly';
+  const raidMode = displayedUserOptions.teamRaidMode ?? defaultRaidMode;
+  const raid = teamRaids[raidMode];
+  const taskDescription = {
+    daily: auth.user ? villageCopy.workbench : villageCopy.visitor,
+    arena_weekly: villageCopy.arena,
+    team_raid: auth.user ? villageCopy.teamRaid : '登录后可挑战忍界大战、尾兽战场、十尾人柱力或轮墓边狱。首次开启消耗 1 张挑战券。',
+  }[mainTask];
   const canEditShownOptions = canEditUserOptions && !restoringAuthorizedRun;
   const displayedLoginType = restoringAuthorizedRun ? parseLoginType(visibleRun.task?.loginType) ?? DEFAULT_LOGIN_TYPE : loginType;
   const scanApp = loginScanApp(displayedLoginType);
   const ready = progressInput.qrReady && !scanComplete && !cancelled;
   const qrPending = pending && !scanComplete;
-  const progress = deriveTaskProgress({ ...progressInput, qrReady: ready, mainTask });
+  const progress = deriveTaskProgress({ ...progressInput, qrReady: ready, mainTask, userOptions: displayedUserOptions });
   const ended = cancelled || !pending && !canRetryQuery && (
     terminalRun || (!authorizedRun && (phase === 'expired' || phase === 'failed'))
   );
@@ -228,13 +237,18 @@ export default function App() {
   const resultTask = progress.taskId ? session ?? visibleRun.task : null;
   const recordTask = progress.taskId === visibleRun.task?.id ? visibleRun.task
     : progress.taskId === session?.id ? session : null;
-  const resultTone = cancelled ? 'cancelled' : initialDailyCompletion ? 'partial' : progress.tone;
+  const resultTone = cancelled ? 'cancelled'
+    : initialDailyCompletion || isSkippedTeamRaid(progress.mainTask, currentRun) ? 'partial' : progress.tone;
   const resultExpired = currentRun?.status === 'expired' || (!currentRun && phase === 'expired');
   const ResultIcon = cancelled ? CircleStop : resultTone === 'success' ? Check : resultExpired ? TimerOff : CircleAlert;
   const secretRealmTitle = secretRealmChoices.find(choice => choice.value === displayedUserOptions.secretRealmMode)!.title;
+  // 旧记录仍显示当时的练习规则。再次申请前须先让用户看到新版正式挑战的用券说明。
+  const legacyRaid = ended && isLegacyRaid(displayedUserOptions);
+  const reviewRaid = legacyRaid && !optionsOpen;
+  const nextOptions = legacyRaid ? withMainTask(displayedUserOptions, 'team_raid') : displayedUserOptions;
   const settingsPreview = [
-    isArenaWeekly ? '决斗场周胜' : '日常任务', loginTypeLabels[displayedLoginType],
-    ...(isArenaWeekly ? [] : [displayedUserOptions.equipmentStamina ? '已开启自动刷取装备' : '已停止自动刷取装备', secretRealmTitle]),
+    mainTaskTitle(mainTask, nextOptions), loginTypeLabels[displayedLoginType],
+    ...(mainTask === 'daily' ? [displayedUserOptions.equipmentStamina ? '已开启自动刷取装备' : '已停止自动刷取装备', secretRealmTitle] : []),
   ].join(' · ');
   useEffect(() => {
     if (session && currentRun?.taskId === session.id && currentRun.errorCode === 'user_cancelled') {
@@ -249,7 +263,7 @@ export default function App() {
 
   const showFormBehindQr = qrDialogOpen && qrFromNewRequest;
   const cancelAction = canCancel && session && progress.taskId === session.id && !terminalRun && !ended && (
-    <CancelApplication key={session.id} taskName={isArenaWeekly ? '决斗场周胜' : '日常任务'}
+    <CancelApplication key={session.id} taskName={mainTaskTitle(mainTask, displayedUserOptions)}
       onConfirm={async signal => {
         await cancelApplication(session.id, signal);
         if (signal.aborted) return;
@@ -332,7 +346,7 @@ export default function App() {
                 任务工作台
               </CardTitle>
               {(showFormBehindQr || phase === 'idle' && !ended && !scanComplete && !resumeSaved) && <CardDescription className="text-sm">
-                {auth.user ? isArenaWeekly ? villageCopy.arena : villageCopy.workbench : villageCopy.visitor}
+                {taskDescription}
               </CardDescription>}
               {auth.user && (showFormBehindQr || !ended && !lockedSettings) && <CardAction>
                 <Badge variant="secondary" className="gap-1.5 font-normal">
@@ -349,9 +363,9 @@ export default function App() {
                   <span className="task-result-icon"><ResultIcon aria-hidden="true" /></span>
                   <h3>{progress.summary}</h3>
                   {resultTask && <p className="task-result-meta">
-                    {progress.mainTask === 'arena_weekly' ? '决斗场周胜' : '日常任务'} · {loginTypeLabels[parseLoginType(resultTask.loginType) ?? DEFAULT_LOGIN_TYPE]}
+                    {mainTaskTitle(progress.mainTask, resultTask.userOptions)} · {loginTypeLabels[parseLoginType(resultTask.loginType) ?? DEFAULT_LOGIN_TYPE]}
                   </p>}
-                  {(resultTone !== 'success' || !hasGameAuthorization(currentRun)) &&
+                  {(resultTone !== 'success' || !hasGameAuthorization(currentRun) || progress.mainTask === 'team_raid') &&
                     <p className="task-result-detail">{progress.hint}</p>}
                 </section>
               ) : !qrDialogOpen && !ready && !canRetryQuery && (phase !== 'idle' || scanComplete) && (
@@ -414,7 +428,9 @@ export default function App() {
                     <Settings2 aria-hidden="true" />{optionsOpen ? '隐藏配置' : '修改配置'}
                   </Button>
                 </div>
-                {!optionsOpen && <p>{settingsPreview}</p>}
+                {!optionsOpen && <p>{settingsPreview}
+                  {mainTask === 'team_raid' && <><br /><strong>首次开启消耗 1 张挑战券。</strong></>}
+                </p>}
               </div>}
               {!showFormBehindQr && lockedSettings && (progress.taskId || awaitingSubmission || canResumePending) && (
                 <section className="locked-config" aria-label="本次任务配置">
@@ -460,7 +476,7 @@ export default function App() {
                 </div>
               )}
 
-              {auth.user && !isArenaWeekly && (
+              {auth.user && mainTask === 'daily' && (
                 <label className="equipment-options mt-6 flex w-full max-w-sm items-start gap-3 rounded-xl border border-primary/15 bg-white/40 px-4 py-3" data-editable={showFormBehindQr || canEditShownOptions}>
                   <span className="equipment-switch">
                     <input
@@ -483,7 +499,31 @@ export default function App() {
                 </label>
               )}
 
-              {auth.user && !isArenaWeekly && (
+              {auth.user && mainTask === 'team_raid' && (
+                <fieldset className="team-raid-options" disabled={auth.busy || !canEditShownOptions}>
+                  <legend>选择副本</legend>
+                  <div className="raid-grid">
+                    {teamRaidModes.map(mode => {
+                      const { name, level, players } = teamRaids[mode];
+                      return (
+                        <label key={mode}>
+                          <input type="radio" name="team-raid" value={mode} checked={raidMode === mode}
+                            onChange={() => setTeamRaid(mode)} aria-label={name} aria-describedby={`raid-${mode}`} />
+                          <strong>{name}</strong>
+                          <span id={`raid-${mode}`}>{level} 级 · {players === 12 ? '12 人修罗' : '6 人挑战'}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <p id="team-raid-help" aria-live="polite">
+                    角色需达到 {raid.level} 级。副本未开放时跳过，不改打其他副本。
+                    {raid.players === 12 && '仅匹配 12 人修罗。'}
+                    <strong>首次开启消耗 1 张挑战券。</strong>只匹配进房，失败后重新匹配，不重复扣券。无奖励时跳过。
+                    若游戏重连到上一局，脚本会停止，请等团本结束后再申请。
+                  </p>
+                </fieldset>
+              )}
+              {auth.user && mainTask === 'daily' && (
                 <div className="secret-realm-options mt-4 w-full max-w-sm space-y-2">
                   <label id="secret-realm-mode-label" htmlFor="secret-realm-mode-trigger" className="text-sm font-medium">秘境探险</label>
                   <DropdownMenu modal={false}>
@@ -517,6 +557,7 @@ export default function App() {
                 className="login-action mt-6 h-12 w-full max-w-sm gap-2 text-sm font-semibold"
                 onClick={() => {
                   if (!auth.user) { openLogin(); return; }
+                  if (reviewRaid) { setOptionsOpen(true); return; }
                   setQrFromNewRequest(true);
                   setQrDialogOpen(true);
                   setOptionsOpen(false);
@@ -527,7 +568,8 @@ export default function App() {
               >
                 {!auth.user ? <LogIn aria-hidden="true" /> : showFormBehindQr || phase === 'idle' ? <QrCode aria-hidden="true" />
                     : <RefreshCw aria-hidden="true" />}
-                {!auth.user ? '登录后获取二维码' : showFormBehindQr ? '获取授权二维码' : resumeSaved ? '继续本次申请' : ended ? '再次运行' : '获取授权二维码'}
+                {!auth.user ? '登录后获取二维码' : showFormBehindQr ? '获取授权二维码' : resumeSaved ? '继续本次申请'
+                  : reviewRaid ? '查看正式挑战规则' : legacyRaid ? '申请修罗正式挑战' : ended ? '再次运行' : '获取授权二维码'}
                 {(showFormBehindQr || phase === 'idle') && !auth.loading && <ArrowRight className="cta-arrow" aria-hidden="true" />}
               </Button>}
               {(showFormBehindQr || !ended && !scanComplete) && <p className="qr-sharing-note mt-3 flex items-start gap-1.5 text-center text-xs leading-5 text-muted-foreground">

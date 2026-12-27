@@ -155,10 +155,14 @@ test('administrator menu, scan history and user CRUD', { skip: skip || false, ti
       const picture = path.join(root, 'public/icons/ink-leaf.png');
       const button = (page, name) => page.getByRole('button', { name, exact: true });
       function mockFeedback(page) {
-        return page.route('**/api/**feedback**', async route => {
+        return page.route(url => url.origin === origin && /^\/api\/(?:admin\/)?feedback(?:\/|$)/.test(url.pathname), async route => {
           const request = route.request();
           const url = new URL(request.url());
-          if (url.pathname.includes('/images/')) return route.fulfill({ path: picture });
+          if (url.pathname.includes('/images/')) {
+            assert.equal(url.pathname, `/api/feedback/${task.id}/images/1`);
+            assert.equal(request.method(), 'GET');
+            return route.fulfill({ path: picture });
+          }
           if (request.method() === 'GET') {
             const status = url.searchParams.get('status');
             return route.fulfill({ json: { items: items.filter(item => status === 'all' || item.status === status), hasMore: false } });
@@ -194,6 +198,11 @@ test('administrator menu, scan history and user CRUD', { skip: skip || false, ti
         await page.getByText('待审核', { exact: true }).waitFor();
         await button(page, '查看反馈图片 1').click();
         await page.getByRole('dialog', { name: '图片预览' }).waitFor();
+        const preview = page.getByRole('img', { name: '反馈图片', exact: true });
+        assert.ok(await preview.evaluate(async image => {
+          await image.decode();
+          return image.naturalWidth > 0 && image.naturalHeight > 0;
+        }));
         await page.keyboard.press('Escape');
         await page.getByRole('dialog', { name: '图片预览' }).waitFor({ state: 'hidden' });
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -765,6 +774,7 @@ test('administrator menu, scan history and user CRUD', { skip: skip || false, ti
             username: `Weekly_${index}`, mainTask: 'arena_weekly', status: index === 0 ? 'running_daily' : index === 1 ? 'failed' : 'completed',
             completedAt: index < 2 ? null : task.completedAt,
             ...(index === 1 ? { errorCode: 'daily_failed', errorMessage: '日常任务执行失败，请查看执行日志。' } : {}) })),
+            { ...task, id: 'raid-today', username: 'Raid_Today', mainTask: 'team_raid', status: 'running_daily', completedAt: null },
             { ...task, id: 'weekly-yesterday', username: 'Weekly_Yesterday', mainTask: 'arena_weekly', requestedAt: '2026-10-07T00:00:00Z' });
           await f.open('近七天扫码情况');
           const dialog = f.page.getByRole('dialog', { name: '近七天扫码情况', exact: true });
@@ -775,7 +785,14 @@ test('administrator menu, scan history and user CRUD', { skip: skip || false, ti
           assert.deepEqual(f.state.adminReads, ['/api/admin/daily-tasks?date=2026-10-08&mainTask=daily']);
           assert.doesNotMatch(await dialog.innerText(), /Weekly_/);
           await taskPicker.click();
-          assert.deepEqual(await f.page.getByRole('option').allTextContents(), ['刷日常', '刷周胜']);
+          assert.deepEqual(await f.page.getByRole('option').allTextContents(), ['刷日常', '刷周胜', '团队副本']);
+          await f.page.getByRole('option', { name: '团队副本', exact: true }).click();
+          await dialog.getByText('团本进行中', { exact: true }).waitFor();
+          assert.equal(f.state.adminReads.filter(path => path.startsWith('/api/admin/daily-tasks?')).at(-1),
+            '/api/admin/daily-tasks?date=2026-10-08&mainTask=team_raid');
+          assert.match(await dialog.innerText(), /Raid_Today/);
+          assert.doesNotMatch(await dialog.innerText(), /刷日常中|刷周胜中|Weekly_/);
+          await taskPicker.click();
           await f.page.getByRole('option', { name: '刷周胜', exact: true }).click();
           await dialog.getByText('共 21 条 · 第 1 页 / 2 页', { exact: true }).waitFor();
           assert.equal(f.state.adminReads.filter(path => path.startsWith('/api/admin/daily-tasks?')).at(-1), '/api/admin/daily-tasks?date=2026-10-08&mainTask=arena_weekly');
@@ -1194,12 +1211,16 @@ test('administrator menu, scan history and user CRUD', { skip: skip || false, ti
           const area = await scroll.boundingBox();
           const cdp = await f.context.newCDPSession(f.page);
           const x = area.x + area.width / 2, start = area.y + area.height * .8, end = area.y + area.height * .2;
-          const finished = scroll.evaluate(element => new Promise(resolve => element.addEventListener('scrollend', () => resolve(true), { once: true })));
-          await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: start }] });
-          for (let step = 1; step <= 8; step++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: start + (end - start) * step / 8 }] });
-          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          // 模拟拖动后停住再松手，避免瞬间连续发事件触发惯性滚动，吞掉下一次关闭操作。
+          const startTime = Date.now() / 1000 - 1;
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', timestamp: startTime, touchPoints: [{ x, y: start }] });
+          for (let step = 1; step <= 8; step++) {
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', timestamp: startTime + step * .08,
+              touchPoints: [{ x, y: start + (end - start) * step / 8 }] });
+          }
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', timestamp: startTime + .9, touchPoints: [] });
           await f.page.waitForFunction(() => (document.querySelector('[data-slot="task-log-details-scroll"]')?.scrollTop ?? 0) > 0);
-          await finished; await cdp.detach();
+          await cdp.detach();
           if (viewport.width === 390 || viewport.width === 844) await f.page.screenshot({ animations: 'disabled',
             path: path.join(repository, `.data/admin-preview/task-log-mobile-${viewport.width === 844 ? 'landscape' : 'portrait'}.png`) });
           assert.deepEqual(await close.boundingBox(), closeBox, 'Close remains fixed after touch scrolling, including landscape');

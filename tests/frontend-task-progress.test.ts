@@ -396,6 +396,183 @@ test('主任务选择只作用于新申请，历史日常和周胜各自按已�
   assert.equal(deriveTaskProgress(submitting).mainTask, 'arena_weekly');
 });
 
+test('团本展示当前组队或战斗阶段，退房重试可以回到准备阶段', () => {
+  const current = input('running_daily');
+  current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+    mainTask: 'team_raid', teamRaidMode: 'ten_tails' } };
+  for (const [actionIndex, stage] of [[0, '准备挑战'], [1, '组队匹配'], [2, '第一阶段'], [0, '准备挑战'],
+    [1, '组队匹配'], [2, '第一阶段'], [3, '第二阶段'], [4, '第三阶段'], [5, '通关结算']] as const) {
+    Object.assign(current.view.run!, { actionIndex, actionTotal: 5 });
+    const result = deriveTaskProgress(current);
+    assert.equal(result.hint, `团队副本「十尾人柱力」 · ${stage}`);
+    assert.equal(result.summary, '团队副本执行中');
+  }
+  Object.assign(current.view.run!, { actionIndex: 1, actionTotal: 1 });
+  assert.doesNotMatch(deriveTaskProgress(current).hint, /组队匹配|通关结算/);
+});
+
+test('忍界大战第四阶段和通关分开显示，未确认用券时显示跳过', () => {
+  const current = input('running_daily');
+  current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+    mainTask: 'team_raid', teamRaidMode: 'shinobi_war', teamRaidRulesVersion: 2 } };
+  Object.assign(current.view.run!, { actionIndex: 5, actionTotal: 6 });
+  current.view.logs.push({ id: '1-0', level: 'INFO', time: at, actionIndex: 0, actionTotal: 6,
+    message: '忍界大战战斗第 1/2 次重试，重新匹配进房' });
+  assert.equal(deriveTaskProgress(current).hint, '团队副本「忍界大战 · 修罗」 · 战斗第 1/2 次重试 · 第四阶段');
+  Object.assign(current.view.run!, { actionIndex: 6 });
+  assert.match(deriveTaskProgress(current).hint, /通关结算/);
+  Object.assign(current.view.run!, { status: 'completed', actionIndex: 0 });
+  current.view.logs[0].message = '忍界大战未能确认所选副本仅消耗 1 张挑战券，取消并返回';
+  assert.equal(deriveTaskProgress(current).summary, '本次团本已跳过');
+  assert.match(deriveTaskProgress(current).hint, /已取消，未消耗挑战券/);
+});
+
+test('入口直接重连已在打的团本时，即使执行日志未到也提示等待旧局结束', () => {
+  const current = input('completed');
+  current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+    mainTask: 'team_raid', teamRaidMode: 'ten_tails' } };
+  Object.assign(current.view.run!, { actionIndex: 0, actionTotal: 5, raidAlreadyRunning: true });
+  assert.equal(deriveTaskProgress(current).summary, '本次团本已跳过');
+  assert.equal(deriveTaskProgress(current).hint, '您有正在进行的团本，脚本无法自动完成本次任务。请等待团本结束后再申请。');
+});
+
+test('团本进度只统计明确的重试，匹配中退出广告房或久等换房不计次', () => {
+  const current = input('running_daily');
+  current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+    mainTask: 'team_raid', teamRaidMode: 'ten_tails' } };
+  Object.assign(current.view.run!, { actionIndex: 1, actionTotal: 5 });
+  const add = (actionIndex: number, message: string) => current.view.logs.push({
+    id: `${current.view.logs.length + 1}-0`, level: 'INFO', time: at, message, actionIndex, actionTotal: 5,
+  });
+  add(1, '十尾人柱力识别到拉客广告，退出当前队伍');
+  add(1, '十尾人柱力正在匹配，等待加入队伍');
+  assert.doesNotMatch(deriveTaskProgress(current).hint, /重试/);
+  add(0, '十尾人柱力第 1/2 次重试，重新匹配进房');
+  add(1, '十尾人柱力满员后等了 15 秒仍未开团，退出当前队伍');
+  assert.match(deriveTaskProgress(current).hint, /第 1\/2 次重试 · 组队匹配/);
+  add(0, '十尾人柱力第 2/2 次重试，重新匹配进房');
+  add(0, '十尾人柱力继续已开启的挑战');
+  Object.assign(current.view.run!, { actionIndex: 4 });
+  assert.match(deriveTaskProgress(current).hint, /第 2\/2 次重试 · 第三阶段/);
+  add(0, '十尾人柱力组队第 2/2 次重试，重新匹配进房');
+  Object.assign(current.view.run!, { actionIndex: 1 });
+  assert.match(deriveTaskProgress(current).hint, /组队第 2\/2 次重试 · 组队匹配/);
+  add(0, '十尾人柱力战斗第 1/2 次重试，重新匹配进房');
+  add(1, '十尾人柱力识别到拉客广告，退出当前队伍');
+  Object.assign(current.view.run!, { actionIndex: 4 });
+  assert.match(deriveTaskProgress(current).hint, /战斗第 1\/2 次重试 · 第三阶段/);
+  current.view.task = session;
+  assert.doesNotMatch(deriveTaskProgress(current).hint, /重试|第三阶段/);
+});
+
+test('团本登录遇到圣诞袜时提示玩家自行选择，不要求反复扫码', () => {
+  const current = input('failed');
+  current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+    mainTask: 'team_raid', teamRaidMode: 'tailed_beasts' } };
+  Object.assign(current.view.run!, { authorizedAt: at, errorCode: 'raid_login_choice' });
+  const result = deriveTaskProgress(current);
+  assert.deepEqual(result.steps.map(step => step.state), ['completed', 'completed', 'failed']);
+  assert.match(result.steps[2].description, /圣诞袜.*未代选.*游戏内完成选择/);
+  assert.doesNotMatch(result.steps[2].description, /扫码|超时/);
+});
+
+test('跳过的团本按执行端记录解释原因，不把缺少日志当作无券', () => {
+  const current = input('completed');
+  current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+    mainTask: 'team_raid', teamRaidMode: 'limbo' } };
+  Object.assign(current.view.run!, { actionIndex: 0, actionTotal: 5 });
+  assert.match(deriveTaskProgress(current).hint, /执行日志/);
+  for (const [message, hint] of [
+    ['轮墓边狱未确认有剩余挑战券，跳过', /未能确认有剩余挑战券/],
+    ['轮墓边狱今日已无奖励，取消并返回', /没有奖励，已取消/],
+    ['轮墓边狱不允许本次扣券，取消并返回', /未再次消耗挑战券/],
+    ['剩余时间不足，跳过轮墓边狱', /剩余时间不足/],
+  ] as const) {
+    current.view.logs.push({ id: current.view.logs.length + '-0', time: at, level: 'INFO', actionIndex: 0, actionTotal: 5, message });
+    assert.match(deriveTaskProgress(current).hint, hint);
+  }
+  Object.assign(current.view.run!, { actionIndex: 5 });
+  assert.doesNotMatch(deriveTaskProgress(current).hint, /剩余时间|未开团|挑战券/);
+});
+
+test('团本入口不可用时只提示所选副本的等级要求，不推断玩家等级', () => {
+  for (const [teamRaidMode, name, level, reason] of [
+    ['shinobi_war', '忍界大战', 130, '未能选中'],
+    ['tailed_beasts', '尾兽战场', 140, '未在列表中显示'],
+    ['ten_tails', '十尾人柱力', 150, '未能开启挑战'],
+    ['limbo', '轮墓边狱', 160, '未在列表中显示'],
+  ] as const) {
+    const current = input('completed');
+    current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+      mainTask: 'team_raid', teamRaidMode } };
+    const actionTotal = teamRaidMode === 'shinobi_war' ? 6 : 5;
+    Object.assign(current.view.run!, { actionIndex: 0, actionTotal });
+    const message = `${name}${reason}，跳过本次团本。请确认角色已达 ${level} 级并已解锁该副本`;
+    current.view.logs.push({ id: '1-0', time: at, level: 'INFO', actionIndex: 1, actionTotal, message });
+    current.view.logs.push({ id: '2-0', time: at, level: 'INFO', actionIndex: 0, actionTotal,
+      message: '佩恩入侵未能选中，跳过本次团本' });
+    assert.match(deriveTaskProgress(current).hint, /执行日志/);
+    current.view.logs.push({ id: '3-0', time: at, level: 'INFO', actionIndex: 0, actionTotal, message });
+    const result = deriveTaskProgress(current);
+    assert.equal(result.summary, '本次团本已跳过');
+    assert.match(result.hint, new RegExp(`${name}.*${level} 级.*未消耗挑战券`));
+    assert.doesNotMatch(result.hint, /等级不足|角色未达到|已通关/);
+  }
+});
+
+test('只有游戏明确拒绝当前副本且券数没变才展示等级不足', () => {
+  for (const [teamRaidMode, name, level] of [
+    ['ten_tails', '十尾人柱力', 150], ['limbo', '轮墓边狱', 160],
+  ] as const) {
+    const current = input('completed');
+    current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+      mainTask: 'team_raid', teamRaidMode } };
+    Object.assign(current.view.run!, { actionIndex: 0, actionTotal: 5 });
+    const message = `${name}未达到开放等级，跳过本次团本。请确认角色已达 ${level} 级并已解锁该副本`;
+    current.view.logs.push({ id: '1-0', time: at, level: 'INFO', actionIndex: 1, message });
+    current.view.logs.push({ id: '2-0', time: at, level: 'INFO', actionIndex: 0,
+      message: '尾兽战场未达到开放等级，跳过本次团本' });
+    assert.doesNotMatch(deriveTaskProgress(current).hint, /等级不足/);
+    current.view.logs.push({ id: '3-0', time: at, level: 'INFO', actionIndex: 0, message });
+    const result = deriveTaskProgress(current);
+    assert.equal(result.summary, '本次团本已跳过');
+    assert.equal(result.hint, `「${name}」需要 ${level} 级。游戏提示角色等级不足，本次未消耗挑战券。`);
+  }
+});
+
+test('只有在准备阶段正常结束的团本显示已跳过，失败和领奖不显示跳过', () => {
+  const current = input('completed');
+  current.view.task = { ...session, userOptions: { equipmentStamina: true, secretRealmMode: 'all',
+    mainTask: 'team_raid', teamRaidMode: 'ten_tails' } };
+  Object.assign(current.view.run!, { actionIndex: 0, actionTotal: 5 });
+  assert.equal(deriveTaskProgress(current).summary, '本次团本已跳过');
+  Object.assign(current.view.run!, { status: 'failed', errorCode: 'daily_failed' });
+  assert.equal(deriveTaskProgress(current).summary, '团队副本执行失败');
+  Object.assign(current.view.run!, { status: 'completed', actionIndex: 5 });
+  assert.equal(deriveTaskProgress(current).summary, '任务已完成');
+  Object.assign(current.view.run!, { actionIndex: 0, actionTotal: 1 });
+  assert.equal(deriveTaskProgress(current).summary, '任务已完成');
+});
+
+test('十尾人柱力的执行、失败和完成状态独立于日常与周胜', () => {
+  for (const [status, errorCode] of [['running_daily'], ['failed', 'daily_timeout'], ['failed', 'daily_failed'], ['completed']] as const) {
+    const current = input(status);
+    current.view.task = { ...session, userOptions: { mainTask: 'team_raid', teamRaidMode: 'ten_tails',
+      equipmentStamina: true, secretRealmMode: 'all' } };
+    Object.assign(current.view.run!, { startedAt: at, secretRealmCompletedAt: at, errorCode });
+    const progress = deriveTaskProgress(current);
+    assert.equal(progress.mainTask, 'team_raid');
+    assert.doesNotMatch(JSON.stringify(progress), /日常|秘境|周胜|初步完成/);
+    assert.match(progress.steps[2].description, /团队副本/);
+    if (status === 'running_daily') assert.match(progress.steps[2].description, /十尾人柱力/);
+    if (status === 'completed') assert.equal(progress.tone, 'success');
+    if (status === 'failed') {
+      assert.equal(progress.tone, 'danger');
+      assert.match(progress.hint, errorCode === 'daily_timeout' ? /执行超时/ : /执行失败/);
+    }
+  }
+});
+
 test('周胜兼容旧执行失败与超时代码，失败仍然保留且不显示日常完成语义', () => {
   for (const errorCode of ['daily_failed', 'daily_timeout']) {
     const current = input('failed');

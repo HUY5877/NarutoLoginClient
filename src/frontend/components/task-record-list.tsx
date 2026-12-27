@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { isRunTask, type RunTask, type TaskRun } from '@/lib/task-run';
 import { loginTypeLabels } from '../../shared/login-types';
 import { getMainTask } from '../../shared/user-options';
-import { mainTaskFailureMessage } from '@/lib/main-task';
+import { isSkippedTeamRaid, mainTaskFailureMessage, mainTaskTitle, teamRaidStep } from '@/lib/main-task';
 
 interface RecordItem { task: RunTask; run: TaskRun | null }
 
@@ -30,7 +30,7 @@ function duration(run: TaskRun | null) {
 
 function RecordFace({ task, run }: RecordItem) {
   const mainTask = getMainTask(task.userOptions);
-  const name = mainTask === 'arena_weekly' ? '决斗场周胜' : '日常任务';
+  const name = mainTaskTitle(mainTask, task.userOptions);
   const failed = run ? ['failed', 'interrupted', 'expired'].includes(run.status) : task.status === 'failed';
   const status = run?.errorCode === 'user_cancelled' ? 'cancelled' : run?.status === 'completed' ? 'done' : failed ? 'failed'
     : run?.status === 'queued' || !run && task.status === 'queued' ? 'queued'
@@ -38,23 +38,25 @@ function RecordFace({ task, run }: RecordItem) {
   const actionProgress = run?.actionIndex !== undefined && run.actionTotal && run.actionTotal > 0
     ? Math.round(run.actionIndex / run.actionTotal * 100) : null;
   const stageProgress = run?.startedAt || run?.authorizedAt || run?.scanCapturedAt ? 66 : status !== 'unknown' ? 33 : 0;
+  const statusText = isSkippedTeamRaid(mainTask, run) ? '已跳过' : statusLabels[status];
   const progress = status === 'done' ? 100 : Math.min(99, actionProgress ?? stageProgress);
   const channel = task.loginType ? loginTypeLabels[task.loginType] : null;
   const realm = mainTask === 'daily' && task.userOptions?.secretRealmMode;
   const detail = failed && run?.errorCode ? mainTaskFailureMessage(mainTask, run.errorCode)
+    : mainTask === 'team_raid' ? (run?.raidAlreadyRunning ? '已有团本进行中' : teamRaidStep(mainTask, run))
     : run?.actionIndex !== undefined && run.actionTotal ? `动作 ${run.actionIndex} / ${run.actionTotal}`
       : realm === 'once' ? '秘境一次' : realm === 'all' ? '消耗全部扫荡券' : realm === 'skip' ? '跳过秘境' : null;
   const elapsed = duration(run);
   return <>
     <span className="task-record-top">
       <strong>{name}</strong>
-      <span className="task-record-status" data-status={status}>{statusLabels[status]}</span>
+      <span className="task-record-status" data-status={status}>{statusText}</span>
     </span>
     <span className="task-record-id">
       <time dateTime={task.createdAt}>{formatStart(task.createdAt)}</time><span aria-hidden="true">·</span><span title={task.id}>{task.id}</span>
     </span>
     <span className="task-record-bar" role="progressbar" aria-label={`${name}执行进度`} aria-valuenow={status === 'unknown' ? undefined : progress}
-      aria-valuetext={status === 'done' ? '已完成' : actionProgress === null ? statusLabels[status] : undefined}>
+      aria-valuetext={status === 'done' || actionProgress === null ? statusText : undefined}>
       <i style={{ width: `${progress}%` }} />
     </span>
     <span className="task-record-meta">

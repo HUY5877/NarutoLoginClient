@@ -67,7 +67,13 @@ http_headers = { Authorization = "Bearer 与服务器一致的Token" }
 
 `refresh_qrcode` 复用网站的刷新服务，先检查账号有效且仍绑定本机器人，再由原业务服务检查任务归属；只刷新原任务，不创建新任务、不改变渠道和选项、不延长原模拟器期限。`running` 表示已提交刷新，不能当作图片已就绪；使用返回的同一任务调用一次 `get_qrcode_status`，等待新二维码后再向本人展示。仅 OSS 链接过期时可重新获取链接，不必刷新二维码。已扫码或已授权返回 `QR_UNAVAILABLE`；任务已结束、执行服务器不支持刷新或二维码尚未就绪时保留现有服务的安全错误。未配置刷新服务返回 `QR_REFRESH_UNAVAILABLE`，不伪装刷新成功。
 
-登录渠道为 `android_qq`、`ios_qq`、`android_wechat`、`ios_wechat`。`userOptions` 与网页共用：`mainTask` 为 `daily` 或 `arena_weekly`；`equipmentStamina` 为布尔值；`secretRealmMode` 为 `once`、`all` 或 `skip`。省略时沿用网页默认的日常任务、刷装备栏体力、用完秘境扫荡券。
+登录渠道为 `android_qq`、`ios_qq`、`android_wechat`、`ios_wechat`。网页和工具共用 `userOptions`，每次只能选一项主任务。
+
+- 日常任务用 `mainTask: "daily"`。可以设置 `equipmentStamina`（布尔值）和 `secretRealmMode`（`once`、`all` 或 `skip`）。省略配置时，默认执行日常、刷装备栏体力并用完秘境扫荡券。
+- 决斗场周胜用 `mainTask: "arena_weekly"`。
+- 只有 `mainTask: "team_raid"` 能传 `teamRaidMode`。十尾人柱力 `ten_tails`（150 级，默认）和轮墓边狱 `limbo`（160 级）首次开启消耗 1 张挑战券，失败重试只续打已开启的挑战，无奖励时跳过。
+- 忍界大战 `shinobi_war`（130 级）和尾兽战场 `tailed_beasts`（140 级）固定为修罗正式挑战，首次开启消耗 1 张挑战券。只有这两档需要传入 `teamRaidRulesVersion: 2`。请求示例为 `{"mainTask":"team_raid","teamRaidMode":"shinobi_war","teamRaidRulesVersion":2}`。没有奖励时跳过，重试不重复用券，通关一次后停止。不能指定其他难度、支付或练习参数。
+- 旧规则的申请会收到 `RAID_RULES_CHANGED`。告知用户用券规则并重新选择，不自动重提。如果登录后游戏直接重连到原团本，脚本会跳过本次任务，请等该团本结束后再申请。
 
 申请示例（全部为示意数据）：
 

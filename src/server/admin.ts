@@ -8,7 +8,7 @@ import type { DailyTask, DailyTaskFailureDetails, DailyTaskLogPage, DailyTaskPag
 import { MAX_USER_NOTE_LENGTH, userStatusLabels, type UserStatusFilter } from '../shared/admin.js';
 import { DEFAULT_LOGIN_TYPE } from '../shared/login-types.js';
 import { taskFailureMessage } from '../shared/task-errors.js';
-import { DEFAULT_USER_OPTIONS, getMainTask } from '../shared/user-options.js';
+import { DEFAULT_USER_OPTIONS, getMainTask, isMainTask } from '../shared/user-options.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const pageSize = 20;
@@ -110,8 +110,8 @@ export class AdminService {
   async dailyTasks(admin: User, query: { page?: unknown; date?: unknown; mainTask?: unknown }): Promise<DailyTaskPage> {
     requireAdmin(admin);
     const mainTask = query.mainTask === undefined ? 'daily' : query.mainTask;
-    if (mainTask !== 'daily' && mainTask !== 'arena_weekly') {
-      throw new ApiError(400, '请选择日常任务或决斗场周胜。', 'INVALID_MAIN_TASK');
+    if (!isMainTask(mainTask)) {
+      throw new ApiError(400, '请选择日常任务、决斗场周胜或团队副本。', 'INVALID_MAIN_TASK');
     }
     const now = this.now();
     const date = new Date(now + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
