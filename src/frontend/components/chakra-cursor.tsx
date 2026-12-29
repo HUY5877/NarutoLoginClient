@@ -23,7 +23,7 @@ const PALETTE = [45, 36, 24, 52]; // 金黄查克拉色相范围
  */
 export function ChakraCursor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const finePointer = useMediaQuery("(pointer: fine)");
+  const finePointer = useMediaQuery("(min-width: 800px) and (pointer: fine)");
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
 
   useEffect(() => {
@@ -55,9 +55,9 @@ export function ChakraCursor() {
       // 根据移动速度喷出粒子，速度越快拖尾越长
       const dist = Math.min(80, Math.hypot(dx, dy));
       last = { x: mx, y: my };
-      const count = Math.min(6, 1 + Math.floor(dist / 14));
+      const count = Math.min(3, 1 + Math.floor(dist / 24));
       for (let i = 0; i < count; i++) {
-        if (particles.length >= 240) particles.shift();
+        if (particles.length >= 64) particles.shift();
         const angle = Math.random() * Math.PI * 2;
         const speed = 0.4 + Math.random() * (0.6 + dist * 0.03);
         particles.push({
@@ -66,8 +66,8 @@ export function ChakraCursor() {
           vx: Math.cos(angle) * speed + Math.max(-6, Math.min(6, dx * 0.12)),
           vy: Math.sin(angle) * speed + Math.max(-6, Math.min(6, dy * 0.12)) - 0.25,
           life: 0,
-          maxLife: 34 + Math.random() * 30,
-          size: 1.2 + Math.random() * 2.6,
+          maxLife: 18 + Math.random() * 18,
+          size: 1 + Math.random() * 1.6,
           hue: PALETTE[(Math.random() * PALETTE.length) | 0],
           spin: Math.random() * Math.PI * 2,
           vspin: (Math.random() - 0.5) * 0.3,

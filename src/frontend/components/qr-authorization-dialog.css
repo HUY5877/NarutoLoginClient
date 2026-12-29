@@ -116,7 +116,12 @@
 @keyframes qr-auth-spin { to { transform: rotate(360deg); } }
 .qr-auth-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.15rem; }
 .qr-auth-actions button { display: inline-flex; flex: 1 1 0; min-width: max-content; min-height: 2.4rem; justify-content: center; align-items: center; gap: .4rem; padding: .4rem .6rem; border: 1px solid #f6e6c836; border-radius: .55rem; background: #fff4dd0e; color: var(--qr-ivory); font-size: .84rem; font-weight: 600; }
-.qr-auth-actions .qr-auth-primary { border-color: #e9d7b5; background: linear-gradient(#fff3da, #e5cfa8); color: #342e26; }
+.qr-auth-actions .qr-auth-primary { border-color: #e9d7b5; background: linear-gradient(110deg, #edbc6e, #ffe1a5 50%, #eabd75); color: #342414; }
+@media (max-height: 650px) {
+  .qr-auth-dialog .qr-auth-frame { width: min(10.25rem, 75%); margin-top: .75rem; }
+  .qr-auth-dialog :is(.qr-auth-actions, .qr-auth-status, .qr-auth-steps) { margin-top: .6rem; }
+  .qr-auth-dialog .qr-auth-steps { gap: .15rem; }
+}
 @media (prefers-reduced-motion: reduce) {
   .qr-auth-dialog *, .qr-auth-dialog[data-state='open'] { animation: none !important; transition: none !important; }
   .qr-auth-sweep { display: none; }

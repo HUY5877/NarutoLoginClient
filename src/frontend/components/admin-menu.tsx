@@ -40,7 +40,7 @@ function validApplication(value: RegistrationApplication) {
     ['pending', 'approved', 'rejected'].includes(value.status);
 }
 
-export function AdminMenu({ userId, refreshAuth, mobileAccount }: {
+export default function AdminMenu({ userId, refreshAuth, mobileAccount }: {
   userId: string;
   refreshAuth: () => Promise<void>;
   mobileAccount?: { username: string; busy: boolean; logout: () => void };
@@ -188,8 +188,8 @@ export function AdminMenu({ userId, refreshAuth, mobileAccount }: {
         <DropdownMenuTrigger asChild>
           <Button ref={menuTriggerRef} type="button" variant="outline" size="sm" className="mobile-account-trigger gap-1.5 bg-white/45">
             <ShieldCheck aria-hidden="true" />
-            <span className={mobileAccount ? 'hidden sm:inline' : undefined}>管理员</span>
-            {mobileAccount && <span className="max-w-20 truncate sm:hidden">{mobileAccount.username}</span>}
+            <span className={mobileAccount ? 'hidden lg:inline' : undefined}>管理员</span>
+            {mobileAccount && <span className="max-w-20 truncate lg:hidden">{mobileAccount.username}</span>}
             <ChevronDown aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
@@ -215,8 +215,8 @@ export function AdminMenu({ userId, refreshAuth, mobileAccount }: {
             <Cpu aria-hidden="true" />大模型渠道
           </DropdownMenuItem>
           {mobileAccount && <>
-            <DropdownMenuSeparator className="sm:hidden" />
-            <DropdownMenuItem className="py-3 sm:hidden" disabled={mobileAccount.busy} onSelect={mobileAccount.logout}>
+            <DropdownMenuSeparator className="lg:hidden" />
+            <DropdownMenuItem className="py-3 lg:hidden" disabled={mobileAccount.busy} onSelect={mobileAccount.logout}>
               <LogOut aria-hidden="true" />退出登录
             </DropdownMenuItem>
           </>}

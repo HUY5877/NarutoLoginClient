@@ -18,17 +18,17 @@ interface PetalSpec {
 function makePetals(count: number, far: boolean): PetalSpec[] {
   return Array.from({ length: count }, (_, i) => ({
     left: (i * 67 + 13) % 100,
-    size: (far ? 4 : 8) + ((i * 37) % (far ? 5 : 9)),
-    dur: (far ? 16 : 9) + ((i * 29) % (far ? 9 : 7)),
+    size: (far ? 2 : 9) + ((i * 37) % (far ? 3 : 9)),
+    dur: (far ? 18 : 13) + ((i * 29) % (far ? 9 : 7)),
     delay: -((i * 53) % 23),
     rot: (i * 97) % 360,
     sway: 40 + ((i * 61) % 140),
-    op: far ? 0.3 + ((i * 13) % 20) / 100 : 0.55 + ((i * 17) % 30) / 100,
+    op: far ? 0.55 + ((i * 13) % 40) / 100 : 0.55 + ((i * 17) % 30) / 100,
   }));
 }
 
-const farPetals = makePetals(10, true);
-const nearPetals = makePetals(9, false);
+const farPetals = makePetals(26, true);
+const nearPetals = makePetals(12, false);
 
 const clouds = [
   { left: "8%", top: "16%", width: "34rem", height: "12rem", delay: "0s" },
@@ -56,10 +56,10 @@ function petalStyle(p: PetalSpec): CSSProperties {
   } as CSSProperties;
 }
 
-/** 木叶村背景：桌面视差、移动端慢速推拉，以及分层的云雾、光束和纸瓣。 */
+/** 木叶村背景：桌面视差与分层的云雾、光束和纸片。 */
 export function VillageBackdrop() {
   const shellRef = useRef<HTMLDivElement>(null);
-  const parallax = useMediaQuery("(pointer: fine) and (prefers-reduced-motion: no-preference)");
+  const parallax = useMediaQuery("(min-width: 800px) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
   const raf = useRef(0);
 
   useEffect(() => {
@@ -78,13 +78,22 @@ export function VillageBackdrop() {
         shell.style.setProperty("--py", py.toFixed(3));
       });
     };
-    if (parallax) window.addEventListener("pointermove", onMove, { passive: true });
-    return () => {
+    const reset = () => {
       cancelAnimationFrame(raf.current);
-      window.removeEventListener("pointermove", onMove);
-      document.removeEventListener('visibilitychange', visibility);
       shell.style.removeProperty('--px');
       shell.style.removeProperty('--py');
+    };
+    if (parallax) {
+      window.addEventListener("pointermove", onMove, { passive: true });
+      document.documentElement.addEventListener('pointerleave', reset);
+      window.addEventListener('blur', reset);
+    }
+    return () => {
+      reset();
+      window.removeEventListener("pointermove", onMove);
+      document.documentElement.removeEventListener('pointerleave', reset);
+      window.removeEventListener('blur', reset);
+      document.removeEventListener('visibilitychange', visibility);
     };
   }, [parallax]);
 

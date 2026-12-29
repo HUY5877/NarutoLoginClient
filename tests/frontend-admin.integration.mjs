@@ -189,6 +189,7 @@ test('administrator menu, scan history and user CRUD', { skip: skip || false, ti
         const { page } = mobile;
         await mockFeedback(page);
         await mockFeedback(reviewer.page);
+        await button(page, '打开导航菜单').tap();
         await button(page, '意见反馈').click();
         assert.equal(await button(page, '提交反馈').isDisabled(), true);
         await page.getByLabel('改进建议').fill(' 希望优化移动端 ');
@@ -580,7 +581,9 @@ test('administrator menu, scan history and user CRUD', { skip: skip || false, ti
             })));
             const heights = measurements.map(row => row.height);
             assert.ok(Math.max(...heights) - Math.min(...heights) <= 1, 'Rows with a note, without a note and for the current account have equal height');
-            assert.ok(Math.max(...heights) <= 46, 'Notes do not increase the original compact row height');
+            if (viewport.width >= 1024) assert.ok(Math.max(...heights) <= 46, 'Notes do not increase the compact desktop row height');
+            else assert.ok(await list.locator('[data-slot="table-container"]').evaluate(el => el.scrollWidth <= el.clientWidth),
+              'Mobile account details and actions fit without sideways scrolling');
             assert.ok(measurements.every(row => row.fits), 'Long usernames and notes stay inside their name cell');
             return heights;
           }
@@ -755,6 +758,13 @@ test('administrator menu, scan history and user CRUD', { skip: skip || false, ti
           console.log(`monthly inline notes ${viewport.width}px row heights: ${rowHeights.join(', ')}`);
           await f.page.screenshot({ animations: 'disabled', path: path.join(repository,
             `.data/admin-preview/monthly-note-inline-long-${viewport.width < 768 ? 'mobile' : 'desktop'}.png`) });
+          if (viewport.width === 390) {
+            await f.page.setViewportSize({ width: 320, height: 568 });
+            await ranking.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished)));
+            assert.ok(await rankedUsername.evaluate(el => el.clientWidth >= 4 * parseFloat(getComputedStyle(el).fontSize)),
+              '最窄屏的用户名应至少能显示四个汉字');
+            assert.ok(await ranking.locator('[data-slot="table-container"]').evaluate(el => el.scrollWidth <= el.clientWidth));
+          }
           assert.deepEqual(f.state.mutations, []);
         } finally { await f.close(); }
       }
@@ -1343,7 +1353,7 @@ test('administrator menu, scan history and user CRUD', { skip: skip || false, ti
       } finally { await f.close(); }
     });
 
-    await run('mobile table scrolls inside dialog and editor remains within viewport', async () => {
+    await run('mobile user rows and editor remain within viewport', async () => {
       const f = await fixture(true, { width: 390, height: 844 });
       try {
         await f.open('用户管理'); const list = f.page.getByRole('dialog', { name: '用户管理', exact: true });

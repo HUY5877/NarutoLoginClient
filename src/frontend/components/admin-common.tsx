@@ -17,7 +17,7 @@ export function AdminPagination({ page, pageSize, total, disabled, onPageChange 
   page: number; pageSize: number; total: number; disabled: boolean; onPageChange: (page: number) => void;
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
-  return <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
+  return <div className="admin-pagination flex shrink-0 flex-wrap items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
     <span>共 {total} 条 · 第 {page} 页{page <= pages ? ` / ${pages} 页` : ''}</span>
     <div className="flex gap-2">
       <Button type="button" size="sm" variant="outline" className="min-h-11 px-3 md:min-h-0" disabled={disabled || page <= 1} onClick={() => onPageChange(page - 1)}>
