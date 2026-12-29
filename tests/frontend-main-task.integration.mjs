@@ -230,6 +230,86 @@ test('main task selection preserves task options and session ownership', { skip:
       }
     });
 
+    await t.test('窄屏导航、任务触控区域和小南通知保持分离，抽屉可用键盘关闭', async () => {
+      const f = await fixture({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+      try {
+        f.state.user = { ...user, username: '长用户名用来检查手机端账号菜单是否挤出页面' };
+        await f.page.addInitScript(() => {
+          Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text; } } });
+        });
+        await f.open();
+        const { page } = f;
+        await page.evaluate(() => document.fonts.ready);
+        const nav = page.getByRole('button', { name: '打开导航菜单' });
+        const help = page.getByRole('button', { name: '使用帮助' });
+        for (const width of [320, 360, 390, 430, 768]) {
+          await page.setViewportSize({ width, height: 844 });
+          await assertNoHorizontalOverflow(page);
+          assert.equal(await help.isVisible(), false);
+          const layout = await page.evaluate(() => {
+            const rect = selector => document.querySelector(selector).getBoundingClientRect();
+            const brand = rect('.village-brand'), account = rect('.mobile-account-trigger'), menu = rect('.nav-toggle');
+            const panel = rect('.workbench'), figure = rect('.konan-img'), notice = rect('.konan-bubble');
+            const targets = [...document.querySelectorAll('.nav-toggle, .mobile-account-trigger, .main-task-trigger, .login-channel-trigger, .equipment-options, .login-action, .task-sheet-toggle, .bubble-group')];
+            return {
+              row: document.querySelector('.village-brand').scrollWidth <= brand.width + 1 &&
+                brand.right <= account.left && account.right <= menu.left && brand.top < account.bottom && brand.bottom > account.top,
+              clear: panel.bottom <= Math.min(notice.top, figure.top) && figure.left >= 0 && notice.right <= innerWidth,
+              fits: targets.every(node => node.getBoundingClientRect().height >= 44 && node.scrollWidth <= node.clientWidth + 1),
+              bottom: notice.bottom,
+            };
+          });
+          assert.ok(layout.row && layout.clear && layout.fits, `${width}px: ${JSON.stringify(layout)}`);
+          if (width === 390) assert.ok(layout.bottom <= 844, '日常任务和群号应同时出现在首屏');
+        }
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.getByRole('button', { name: '复制 QQ 群号 993904975' }).tap();
+        await page.getByText('已复制', { exact: true }).waitFor();
+        assert.equal(await page.evaluate(() => window.copied), '993904975');
+        assert.ok(await page.locator('.copy-confirmation').evaluate(el =>
+          el.getBoundingClientRect().bottom <= document.querySelector('.bubble-message').getBoundingClientRect().top));
+        await drawerTrigger(page).tap();
+        const grip = await page.getByRole('button', { name: '关闭任务进度，可下滑关闭' }).boundingBox();
+        assert.ok(grip && grip.height >= 44);
+        await page.mouse.move(grip.x + grip.width / 2, grip.y + 10);
+        await page.mouse.down();
+        await page.mouse.move(grip.x + grip.width / 2, grip.y + 140, { steps: 8 });
+        await page.mouse.up();
+        await taskDrawer(page).waitFor({ state: 'hidden' });
+        await nav.tap();
+        await help.tap();
+        const confirm = page.getByRole('button', { name: '我知道了' });
+        await confirm.tap({ trial: true });
+        const box = await confirm.evaluate(button => ({
+          width: button.clientWidth, content: button.scrollWidth, height: button.getBoundingClientRect().height,
+        }));
+        assert.ok(box.width >= box.content && box.height >= 44, JSON.stringify(box));
+        await confirm.tap();
+        await help.waitFor();
+        await page.keyboard.press('Escape');
+        await page.locator('.nav-drawer').waitFor({ state: 'hidden' });
+        assert.equal(posts(f.state).length, 0);
+      } finally { await f.close(); }
+    });
+
+    await t.test('桌面鼠标只移动木叶背景，减少动态效果时停用视差', async () => {
+      const f = await fixture({ viewport: { width: 1440, height: 900 } });
+      try {
+        await f.open();
+        const scene = f.page.locator('.backdrop-layer--bg');
+        await f.page.locator('.workbench-wrap').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+        const x = async () => (await scene.boundingBox()).x;
+        const start = await x();
+        const button = await generate(f.page).boundingBox();
+        await f.page.mouse.move(1400, 450);
+        await waitFor(async () => await x() < start - 4, '木叶村原图应随鼠标轻微移动');
+        assert.deepEqual(await generate(f.page).boundingBox(), button);
+        await f.page.emulateMedia({ reducedMotion: 'reduce' });
+        await f.page.mouse.move(30, 80);
+        assert.equal(await scene.evaluate(el => getComputedStyle(el).transform), 'none');
+      } finally { await f.close(); }
+    });
+
     async function assertNoButterflyMessage(portrait) {
       assert.equal(await portrait.locator('.konan-whisper, .konan-whisper-region').count(), 0);
       assert.doesNotMatch(await portrait.textContent(), /纸蝶振翅，风正吹向光明的火影岩|以纸为翼，守护这份不凋的和平之花|微风已至，愿你的木叶之行如愿以偿/);

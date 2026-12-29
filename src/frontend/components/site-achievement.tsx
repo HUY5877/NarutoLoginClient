@@ -96,13 +96,21 @@ export function SiteAchievement() {
   const total = requestCount === null ? null : achievementNumber.format(requestCount);
   return (
     <section className="site-achievement" aria-labelledby={titleId} data-status={total === null ? 'loading' : 'ready'}>
-      <img className="site-achievement-avatar" src="/images/konan-achievement.webp?v=98b569de" alt="" width="42" height="42" />
+      <div className="achievement-medal" aria-hidden="true">
+        <img className="site-achievement-avatar" src="/images/konan-achievement.webp?v=98b569de" alt="" width="42" height="42" />
+        <svg viewBox="0 0 60 46" fill="currentColor">
+          {[false, true].map(mirror => <g key={String(mirror)} transform={mirror ? 'translate(60 0) scale(-1 1)' : undefined}>
+            <path d="M20 42Q4 35 7 13" stroke="currentColor" fill="none" />
+            <path d="M7 18 Q4 10 12 6 Q12 13 7 18 M7 26 Q0 22 2 14 Q8 20 7 26 M10 33 Q2 31 1 24 Q8 26 10 33 M16 39 Q7 40 4 33 Q12 33 16 39 M24 43 Q17 47 11 41 Q18 39 24 43"/>
+          </g>)}
+        </svg>
+      </div>
       <h2 id={titleId}>全站成就</h2>
       <div className="site-achievement-counter" aria-live="polite" aria-atomic="true">
         {total !== null ? <>
           <span className="site-achievement-label">累计申请</span>
           <span className="site-achievement-value" data-long={total.length > 10 ? '' : undefined}>
-            <strong aria-hidden="true">{achievementNumber.format(displayCount)}</strong>
+            <strong key={total} aria-hidden="true">{achievementNumber.format(displayCount)}</strong>
             <span className="sr-only">{total}</span> <span>次</span>
           </span>
         </> : <>

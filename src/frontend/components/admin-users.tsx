@@ -160,7 +160,7 @@ export function AdminUsers({ open, onOpenChange, currentUserId, onAccessLost, re
       <div className="min-h-0 overflow-y-auto" aria-busy={loading}>
         {loading && !data && <AdminLoading label="正在读取用户…" />}
         {data && data.items.length > 0 && <div className="overflow-hidden rounded-xl border bg-white/35">
-          <Table className="min-w-160"><TableCaption className="sr-only">注册用户列表</TableCaption>
+          <Table className="users-table"><TableCaption className="sr-only">注册用户列表</TableCaption>
             <TableHeader className="bg-secondary/50"><TableRow><TableHead className="pl-4">用户名</TableHead><TableHead>角色</TableHead>
               <TableHead>账号状态</TableHead><TableHead>注册时间（北京时间）</TableHead><TableHead className="pr-4 text-right">操作</TableHead></TableRow></TableHeader>
             <TableBody>{data.items.map(user => <TableRow key={user.id}>
@@ -179,7 +179,7 @@ export function AdminUsers({ open, onOpenChange, currentUserId, onAccessLost, re
               </TableCell>
               <TableCell><Badge variant={user.isAdmin ? 'default' : 'outline'}>{user.isAdmin ? '管理员' : '普通用户'}</Badge></TableCell>
               <TableCell><Badge variant="secondary" className={user.isInvalid ? 'text-muted-foreground' : 'bg-primary/10 text-primary'}>{accountLabel(user)}</Badge></TableCell>
-              <TableCell className="whitespace-nowrap text-xs tabular-nums">{formatAdminDate(user.createdAt)}</TableCell>
+              <TableCell className="whitespace-nowrap text-xs tabular-nums"><span className="lg:hidden">注册时间　</span>{formatAdminDate(user.createdAt)}</TableCell>
               <TableCell className="pr-3"><div className="flex justify-end gap-1">
                 <Button type="button" variant="ghost" size="icon-sm" aria-label={`查看 ${user.username}`} onClick={event => openEditor({ mode: 'view', user }, event.currentTarget)}><Eye aria-hidden="true" /></Button>
                 <Button type="button" variant="ghost" size="icon-sm" aria-label={`编辑 ${user.username}`} onClick={event => openEditor({ mode: 'edit', user }, event.currentTarget)}><Pencil aria-hidden="true" /></Button>

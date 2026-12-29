@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   Check,
@@ -11,6 +11,7 @@ import {
   LogIn,
   LogOut,
   ListChecks,
+  Menu,
   QrCode,
   RefreshCw,
   Settings2,
@@ -18,11 +19,11 @@ import {
   Smartphone,
   TimerOff,
   UserRound,
+  Zap,
 } from 'lucide-react';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { AuthDialog } from '@/components/auth-dialog';
-import { RobotBindingMenu } from '@/components/robot-binding-menu';
 import { McpBindingDialog } from '@/components/mcp-binding-dialog';
-import { AdminMenu } from '@/components/admin-menu';
 import { FeedbackEntry } from '@/components/feedback-dialog';
 import { QuoteTicker, SceneEffects, VillageBackdrop } from '@/components/village-scene';
 import { MobileVillageHero } from '@/components/mobile-village-hero';
@@ -84,6 +85,9 @@ import { DEFAULT_USER_OPTIONS, defaultRaidMode, getMainTask, isLegacyRaid, parse
   teamRaidModes, teamRaids, withMainTask, type SecretRealmMode } from '../shared/user-options';
 import { DEFAULT_LOGIN_TYPE, loginTypes, loginTypeLabels, loginScanApp, parseLoginType } from '../shared/login-types';
 
+const AdminMenu = lazy(() => import('@/components/admin-menu'));
+const RobotBindingMenu = lazy(() => import('@/components/robot-binding-menu'));
+
 const secretRealmChoices: Array<{ value: SecretRealmMode; title: string }> = [
   { value: 'once', title: '仅刷一次' },
   { value: 'all', title: '消耗全部扫荡卷' },
@@ -126,6 +130,25 @@ function LoginHelp() {
         </ItemGroup>
         <DialogClose asChild><Button className="scene-help-confirm">{villageCopy.helpConfirm}</Button></DialogClose>
         <p className="scene-help-limit"><Clock3 aria-hidden="true" />{villageCopy.refreshLimit}</p>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function VillageNavigation({ children }: { children: ReactNode }) {
+  const compact = useMediaQuery('(width < 1024px)');
+  const links = <nav className="scene-resources" aria-label="常用功能">{children}</nav>;
+  if (!compact) return links;
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="icon" className="nav-toggle" aria-label="打开导航菜单">
+          <Menu aria-hidden="true" />
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="nav-drawer" aria-describedby={undefined}>
+        <DialogTitle><img src="/icons/ink-leaf.png" alt="" width="32" height="32" />忍者日常</DialogTitle>
+        {links}
       </DialogContent>
     </Dialog>
   );
@@ -281,24 +304,32 @@ export default function App() {
             <img src="/icons/ink-leaf.png" alt="" width="34" height="34" />
             <span className="village-brand-name">忍者日常<SiteEnvironmentBadge /></span>
           </div>
-          <div className="scene-resources">
+          <VillageNavigation key={auth.user?.id ?? 'visitor'}>
             <Button type="button" variant="ghost" size="sm" className="scene-nav-button scene-record-link"
               aria-label="打开任务记录" title="打开任务记录" onClick={() => setMobileDetailsOpen(true)}>
               <ListChecks aria-hidden="true" /><span>任务记录</span>
             </Button>
-            <FeedbackEntry key={auth.user?.id ?? 'visitor'} disabled={auth.loading || auth.busy}
+            <FeedbackEntry disabled={auth.loading || auth.busy}
               onLogin={auth.user ? undefined : openLogin} onAccessLost={auth.handleUnauthorized} />
             <LoginHelp />
-          </div>
+            {auth.user && (
+              <Suspense fallback={<Spinner aria-label="正在读取绑定菜单" className="size-4" />}>
+                <RobotBindingMenu userId={auth.user.id} busy={auth.busy} onUnauthorized={auth.handleUnauthorized} />
+              </Suspense>
+            )}
+          </VillageNavigation>
           <div className="village-account">
             {auth.loading ? <Spinner aria-label="正在读取账户状态" className="size-4" /> : auth.user ? (
               <>
-                <RobotBindingMenu key={`binding-${auth.user.id}`} userId={auth.user.id} busy={auth.busy} onUnauthorized={auth.handleUnauthorized} />
-                {auth.user.isAdmin === true ? <AdminMenu key={`admin-${auth.user.id}`} userId={auth.user.id} refreshAuth={auth.refresh}
-                  mobileAccount={{ username: auth.user.username, busy: auth.busy, logout: () => { void auth.logout(); } }} /> : (
+                {auth.user.isAdmin === true ? (
+                  <Suspense fallback={<Spinner aria-label="正在读取管理菜单" className="size-4" />}>
+                    <AdminMenu key={auth.user.id} userId={auth.user.id} refreshAuth={auth.refresh}
+                      mobileAccount={{ username: auth.user.username, busy: auth.busy, logout: () => { void auth.logout(); } }} />
+                  </Suspense>
+                ) : (
                   <DropdownMenu modal={false}>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="outline" size="sm" className="mobile-account-trigger gap-1.5 sm:hidden" aria-label={`${auth.user.username} 账户菜单`}>
+                      <Button variant="outline" size="sm" className="mobile-account-trigger gap-1.5 lg:hidden" aria-label={`${auth.user.username} 账户菜单`}>
                         <UserRound aria-hidden="true" /><span className="max-w-20 truncate">{auth.user.username}</span><ChevronDown aria-hidden="true" />
                       </Button>
                     </DropdownMenuTrigger>
@@ -309,8 +340,8 @@ export default function App() {
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
-                <span className="hidden max-w-24 truncate text-sm font-medium sm:block sm:max-w-40" title={auth.user.username}>{auth.user.username}</span>
-                <Button variant="ghost" size="sm" disabled={auth.busy} onClick={() => { void auth.logout(); }} className="hidden gap-1.5 sm:inline-flex">
+                <span className="hidden max-w-24 truncate text-sm font-medium lg:block xl:max-w-40" title={auth.user.username}>{auth.user.username}</span>
+                <Button variant="ghost" size="sm" disabled={auth.busy} onClick={() => { void auth.logout(); }} className="hidden gap-1.5 lg:inline-flex">
                   <LogOut aria-hidden="true" />退出
                 </Button>
               </>
@@ -326,7 +357,6 @@ export default function App() {
       <main className="village-main">
         <h1 className="sr-only">任务中心</h1>
         <div className="village-achievement"><SiteAchievement /></div>
-        <MobileVillageHero messages={villageCopy.registration} />
         {auth.error && !authOpen && (
           <Alert variant="destructive" className="village-glass auth-notice mb-5" role="alert">
             <CircleAlert aria-hidden="true" />
@@ -440,7 +470,7 @@ export default function App() {
               )}
               <div id="run-options" className="run-options w-full max-w-sm" hidden={!showFormBehindQr && (lockedSettings || (ended && (!canStart || !optionsOpen)))}>
               {auth.user && (
-                <div className="login-channel mt-6 w-full max-w-sm space-y-2">
+                <div className="login-channel mt-6 w-full max-w-sm">
                   <label id="login-channel-label" htmlFor="login-channel-trigger" className="text-sm font-medium">账号归属</label>
                   {/* 非模态菜单保持页面滚动、固定背景和玻璃面板稳定。 */}
                   <DropdownMenu modal={false}>
@@ -490,6 +520,7 @@ export default function App() {
                     />
                     <span className="equipment-switch-track" aria-hidden="true" />
                   </span>
+                  <Zap className="equipment-icon" aria-hidden="true" />
                   <span>
                     <span id="equipment-stamina-label" className="block text-sm font-medium">自动消耗体力刷取装备</span>
                     <span id="equipment-stamina-help" className="mt-1 block text-xs leading-5 text-muted-foreground">
@@ -524,7 +555,7 @@ export default function App() {
                 </fieldset>
               )}
               {auth.user && mainTask === 'daily' && (
-                <div className="secret-realm-options mt-4 w-full max-w-sm space-y-2">
+                <div className="secret-realm-options mt-4 w-full max-w-sm">
                   <label id="secret-realm-mode-label" htmlFor="secret-realm-mode-trigger" className="text-sm font-medium">秘境探险</label>
                   <DropdownMenu modal={false}>
                     <DropdownMenuTrigger asChild>
@@ -588,6 +619,7 @@ export default function App() {
             </CardContent>
           </Card>
         </MainTaskSwitch>
+        <MobileVillageHero />
       </main>
       <QuoteTicker quotes={villageCopy.ticker} />
       <SceneEffects />

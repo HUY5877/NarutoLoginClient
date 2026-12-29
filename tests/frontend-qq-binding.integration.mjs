@@ -43,7 +43,15 @@ async function waitFor(predicate, message) {
   }
 }
 
+async function openNavigation(page) {
+  if (page.viewportSize().width < 1024 && !await page.locator('.nav-drawer').isVisible()) {
+    await page.getByRole('button', { name: '打开导航菜单' }).click();
+    await page.clock.runFor(350);
+  }
+}
+
 async function selectBinding(page, name = '绑定HUY2') {
+  await openNavigation(page);
   await page.getByRole('button', { name: '绑定QQ', exact: true }).click();
   await page.clock.runFor(200);
   await page.getByRole('menuitem', { name, exact: true }).click();
@@ -236,6 +244,7 @@ test('QQ group binding lifecycle in the real account page', { skip: skip || fals
       const f = await fixture(390, user, true);
       try {
         await f.page.goto(origin, { waitUntil: 'networkidle' });
+        await openNavigation(f.page);
         await f.page.getByRole('button', { name: '绑定QQ', exact: true }).tap();
         await f.page.clock.runFor(200);
         for (const [robot, explanation] of [['huy2', /无需回网页确认/], ['daily', /网页[\s\S]*确认绑定/]]) {
@@ -249,7 +258,7 @@ test('QQ group binding lifecycle in the real account page', { skip: skip || fals
           await assertFitsViewport(tooltip);
           await screenshot(f.page, `${robot}-help-mobile-390.png`);
           await f.page.getByRole('menu').waitFor();
-          assert.equal(await f.page.getByRole('dialog').count(), 0);
+          assert.equal(await f.page.getByRole('dialog', { name: /绑定/ }).count(), 0);
           assert.deepEqual(f.state.calls, []);
           assert.deepEqual(f.state.officialCalls, []);
         }
@@ -265,7 +274,9 @@ test('QQ group binding lifecycle in the real account page', { skip: skip || fals
       const f = await fixture(390);
       try {
         await f.page.goto(origin, { waitUntil: 'networkidle' });
+        await openNavigation(f.page);
         const trigger = f.page.getByRole('button', { name: '绑定QQ', exact: true });
+        await trigger.waitFor();
         assert.equal(await trigger.count(), 1);
         await trigger.click();
         await f.page.clock.runFor(200);
@@ -318,6 +329,7 @@ test('QQ group binding lifecycle in the real account page', { skip: skip || fals
       try {
         await f.page.goto(origin, { waitUntil: 'networkidle' });
         await f.page.getByRole('button', { name: '登录 / 注册', exact: true }).waitFor();
+        await openNavigation(f.page);
         assert.equal(await f.page.getByRole('button', { name: '绑定QQ', exact: true }).count(), 0);
         assert.deepEqual(f.state.calls, []);
         assert.deepEqual(f.state.officialCalls, []);
@@ -360,7 +372,7 @@ test('QQ group binding lifecycle in the real account page', { skip: skip || fals
         assert.deepEqual(f.state.calls, [], 'official binding never calls the digital binding API');
         await f.page.keyboard.press('Escape');
         await f.page.clock.runFor(200);
-        await f.page.getByRole('dialog').waitFor({ state: 'hidden' });
+        await f.page.getByRole('dialog', { name: '绑定HUY的日常小助手' }).waitFor({ state: 'hidden' });
         const officialReads = f.state.officialCalls.length;
         await f.select();
         await f.page.getByText('尚未绑定 QQ', { exact: true }).waitFor();
@@ -436,9 +448,11 @@ test('QQ group binding lifecycle in the real account page', { skip: skip || fals
       const f = await fixture();
       try {
         // Keep this boundary case independent of navigation and menu animation time.
+        await f.page.goto(origin, { waitUntil: 'networkidle' });
+        await f.page.getByRole('button', { name: '绑定QQ', exact: true }).waitFor();
         await f.page.clock.pauseAt(new Date(now + 60_000));
         f.state.status.challenge = challenge(64_000);
-        await f.open();
+        await f.select();
         await f.page.getByText('等待机器人完成绑定', { exact: true }).waitFor();
         await f.page.clock.fastForward(2_500);
         await waitFor(() => f.state.calls.length === 2, 'last live poll started');

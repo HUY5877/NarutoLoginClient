@@ -1,16 +1,16 @@
 .task-sheet-toggle.mobile-task-toggle {
-  min-height: 2.75rem;
+  min-height: 3rem;
   justify-content: flex-start;
   padding-inline: .8rem;
   border: 1px solid #f6e6c824;
-  border-radius: .5rem;
-  background: #fff5dd0a;
+  border-radius: .75rem;
+  background: #fff5dd08;
   color: #e8e0cf;
   transition: background .18s, border-color .18s, transform .18s;
 }
 .task-sheet-toggle.mobile-task-toggle > span { flex: 1; text-align: left; }
 .task-sheet-toggle.mobile-task-toggle > svg { color: #e8c891; }
-.task-sheet-toggle.mobile-task-toggle:hover { background: #fff5dd17; border-color: #e8c89166; transform: translateX(3px); }
+.task-sheet-toggle.mobile-task-toggle:hover { background: #fff5dd17; border-color: #e8c89166; cursor: pointer; }
 .task-sheet-toggle.mobile-task-toggle:focus-visible,
 .task-drawer :is(button, [tabindex]):focus-visible { outline: 2px solid #edd3a4; outline-offset: 2px; }
 
@@ -58,7 +58,7 @@
   padding: 0 .8rem;
   border-radius: 0;
   border-bottom: 1px solid var(--border);
-  background: #1e231f;
+  background: #181a1d;
 }
 .task-drawer .task-sheet-tabs-list [data-slot='tabs-trigger'] {
   flex: 0 0 auto;
@@ -74,7 +74,7 @@
   font-weight: 700;
   box-shadow: none;
 }
-.task-drawer .task-sheet-tabs-list [data-slot='tabs-trigger'][data-state='active'] { color: #facc15; }
+.task-drawer .task-sheet-tabs-list [data-slot='tabs-trigger'][data-state='active'] { color: #f4cc86; }
 .task-drawer .task-sheet-tabs-list [data-slot='tabs-trigger'][data-state='active']::after {
   position: absolute;
   inset: auto 0 0;
@@ -93,31 +93,31 @@
   box-shadow: 0 .35rem 1.25rem rgb(0 0 0 / 20%);
 }
 
-  .task-drawer.mobile-task-sheet {
-    inset: 0 0 0 auto;
-    translate: none;
-    display: flex;
-    flex-direction: column;
-    width: min(24rem, 92vw);
-    max-width: none;
-    height: 100dvh;
-    max-height: 100dvh;
-    padding: 0;
-    gap: 0;
-    border: 0;
-    border-left: 1px solid var(--border);
-    border-radius: 0;
-    box-shadow: -1.5rem 0 4rem #0008;
-  }
-  .task-drawer.mobile-task-sheet[data-state='open'] { animation: task-drawer-in .38s cubic-bezier(.22, 1, .36, 1); }
-  .task-drawer.mobile-task-sheet[data-state='closed'] { animation: task-drawer-out .22s ease-in; }
-  .task-drawer .task-sheet-heading { min-height: 4.16rem; justify-content: center; padding: 1.1rem 4rem 1.1rem 1.25rem; }
-  .task-drawer .task-sheet-heading [data-slot='dialog-title'] {
-    display: flex; align-items: center; gap: .5rem; font: 700 1.05rem/1.4 "Noto Serif SC", "Songti SC", serif;
-  }
-  .task-drawer [data-slot='dialog-title'] svg { width: 1rem; height: 1rem; color: #e8c891; }
-  .task-drawer .task-sheet-close { top: .85rem; }
-  .task-drawer .task-sheet-body { padding: .9rem 1.25rem 1.5rem; }
+.task-drawer.mobile-task-sheet {
+  inset: 0 0 0 auto;
+  translate: none;
+  display: flex;
+  flex-direction: column;
+  width: min(24rem, 92vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: -1.5rem 0 4rem #0008;
+}
+.task-drawer.mobile-task-sheet[data-state='open'] { animation: task-drawer-in .38s cubic-bezier(.22, 1, .36, 1); }
+.task-drawer.mobile-task-sheet[data-state='closed'] { animation: task-drawer-out .22s ease-in; }
+.task-drawer .task-sheet-heading { min-height: 4.16rem; justify-content: center; padding: 1.1rem 4rem 1.1rem 1.25rem; }
+.task-drawer .task-sheet-heading [data-slot='dialog-title'] {
+  display: flex; align-items: center; gap: .5rem; font: 700 1.05rem/1.4 "Noto Serif SC", "Songti SC", serif;
+}
+.task-drawer [data-slot='dialog-title'] svg { width: 1rem; height: 1rem; color: #e8c891; }
+.task-drawer .task-sheet-close { top: .85rem; }
+.task-drawer .task-sheet-body { padding: .9rem 1.25rem 1.5rem; }
 
 .task-record-list { display: grid; align-content: start; gap: .7rem; }
 .task-record-card {
@@ -132,7 +132,8 @@ button.task-record-card:hover { border-color: #f6e6c84a; }
 .task-record-top { justify-content: space-between; gap: .5rem; }
 .task-record-id, .task-record-meta { gap: .4rem; color: #aaa293; font-size: .68rem; }
 .task-record-id time { flex: none; }
-.task-record-id > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-record-id { flex-wrap: wrap; row-gap: .15rem; }
+.task-record-id > span:last-child { overflow-wrap: anywhere; }
 .task-record-meta { gap: .7rem; flex-wrap: wrap; }
 .task-record-status { flex: none; padding: .12rem .5rem; border: 1px solid #fff4dd22; border-radius: 999px; font-size: .66rem; font-weight: 600; }
 .task-record-status[data-status='done'] { color: #8fd694; border-color: #8fd6944d; background: #8fd6941f; }
@@ -147,9 +148,22 @@ button.task-record-card:hover { border-color: #f6e6c84a; }
   .task-drawer .task-sheet-grip { display: none; }
 }
 @media (max-width: 639px) {
-  .task-drawer .task-sheet-grip { position: absolute; inset: 0 4rem auto 1.25rem; width: auto; height: 1rem; }
-  .task-drawer .task-sheet-grip > span { height: 2px; }
-  .task-drawer .task-sheet-close { top: .85rem; }
+  .task-drawer.mobile-task-sheet {
+    inset: auto 0 0; width: 100%; height: min(85dvh, 48rem);
+    border: 1px solid var(--border); border-bottom: 0; border-radius: 1.25rem 1.25rem 0 0;
+    transform: translateY(var(--sheet-drag)); transition: transform .25s ease-out;
+  }
+  .task-drawer.mobile-task-sheet[data-dragging='true'] { transition: none; }
+  .task-drawer.mobile-task-sheet[data-state='open'] { animation-name: task-sheet-in; }
+  .task-drawer.mobile-task-sheet[data-state='closed'] { animation-name: task-sheet-out; }
+  @keyframes task-sheet-in { from { transform: translateY(100%); } }
+  @keyframes task-sheet-out { to { transform: translateY(100%); } }
+  .task-drawer .task-sheet-grip {
+    position: absolute; inset: 0 4rem auto; height: 2.75rem;
+    display: grid; justify-items: center; padding-top: .55rem; cursor: grab; touch-action: none;
+  }
+  .task-drawer .task-sheet-grip > span { width: 2.625rem; height: .22rem; border-radius: 1rem; background: #f5dbaa66; }
+  .task-drawer .task-sheet-heading { padding-top: 1.65rem; }
 }
 @keyframes task-drawer-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
 @keyframes task-drawer-out { to { transform: translateX(100%); } }

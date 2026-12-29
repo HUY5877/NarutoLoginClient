@@ -32,7 +32,7 @@ interface Props {
   onUnauthorized: () => void;
 }
 
-export function RobotBindingMenu({ userId, busy, onUnauthorized }: Props) {
+export default function RobotBindingMenu({ userId, busy, onUnauthorized }: Props) {
   const [robot, setRobot] = useState<BindingRobot | null>(null);
   const [helpRobot, setHelpRobot] = useState<BindingRobot | null>(null);
   const [helpOffset, setHelpOffset] = useState(8);

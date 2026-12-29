@@ -13,27 +13,19 @@
   will-change: transform;
 }
 .backdrop-layer--bg {
-  inset: -5%;
-  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  inset: 0;
 }
 .prototype-backdrop .backdrop-layer--bg img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 32%;
-  filter: none;
-  animation: ken-burns 46s ease-in-out infinite alternate;
-}
-@keyframes ken-burns {
-  from { transform: scale(1.02) translate(0, 0); }
-  to { transform: scale(1.1) translate(-1.2%, -1.6%); }
+  width: 100%; height: 100%; object-fit: cover; object-position: center 32%;
 }
 @media (min-width: 800px) {
-  .backdrop-layer--bg { inset: 0; }
-  .prototype-backdrop .backdrop-layer--bg img {
-    /* 桌面背景与正式站采用相同的取景。 */
-    object-position: center 37%;
-    animation: none;
+  .prototype-backdrop .backdrop-layer--bg img { object-position: center 33%; }
+}
+@media (min-width: 800px) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .backdrop-layer--bg {
+    inset: -7px -11px;
+    transition: transform .65s cubic-bezier(.22, 1, .36, 1);
+    transform: translate3d(calc(var(--px) * -18px), calc(var(--py) * -12px), 0);
   }
 }
 .backdrop-layer--clouds {
@@ -88,16 +80,17 @@
   display: block;
   width: var(--size);
   aspect-ratio: 1.65;
-  border-radius: 60% 20%;
+  border-radius: 8% 2%;
   background: linear-gradient(140deg, #fff9e9 0 44%, #d8c9c0 46% 53%, #efe3d4 55%);
   opacity: 0;
   animation: petal-fall var(--dur) linear var(--delay) infinite;
   will-change: transform, opacity;
 }
 .petal--far {
-  background: #f4eedc;
-  filter: blur(0.8px);
-  border-radius: 50% 30%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff2bd;
+  box-shadow: 0 0 3px 1px #ffce6a, 0 0 10px 3px #ffb743a6;
 }
 @keyframes petal-fall {
   0% { opacity: 0; transform: translate3d(0, -2vh, 0) rotate(var(--rot)) ; }
@@ -106,15 +99,13 @@
   88% { opacity: var(--op); }
   100% { opacity: 0; transform: translate3d(calc(var(--sway) * 1.6), 108vh, 0) rotate(calc(var(--rot) + 340deg)); }
 }
-.village-backdrop.prototype-backdrop::after {
-  content: "";
-  position: absolute;
-  inset: 0;
+.backdrop-layer--bg::after {
+  content: ""; position: absolute; inset: 0;
   background:
-    linear-gradient(90deg, rgb(13 16 19 / 0.42), transparent 46%),
-    linear-gradient(0deg, rgb(13 16 19 / 0.55), transparent 52%),
-    linear-gradient(180deg, rgb(13 16 19 / 0.28), transparent 22%);
-  pointer-events: none;
+    radial-gradient(ellipse at 55% 38%, transparent 26%, #080e1b42 84%),
+    linear-gradient(90deg, #09111a61, transparent 48%),
+    linear-gradient(0deg, #070d19a8, transparent 50%),
+    linear-gradient(180deg, #19223338, transparent 22%);
 }
 
 
@@ -150,63 +141,64 @@
   pointer-events: none;
   filter: drop-shadow(0 3px 5px rgb(0 0 0 / 0.35));
 }
-/* 气泡 */
 .konan-bubble {
-  position: absolute;
-  right: 78%;
-  top: 6%;
-  width: 12.5rem;
-  padding: 0.7rem 0.9rem 0.75rem;
-  border: 1px solid #a28a65;
-  border-radius: 0.9rem 0.9rem 0.25rem 0.9rem;
-  background: #fff5df;
-  box-shadow: 0 0.3rem 1rem rgb(20 15 8 / 0.4);
-  color: #352b25;
-  pointer-events: auto;
-  animation: bubble-in 0.6s 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  position: absolute; z-index: 1; right: 78%; top: 8%; width: 14rem;
+  padding: .95rem 1.1rem .45rem; border: 1px solid #f6cc8385;
+  border-radius: 1.1rem 1.1rem .35rem 1.1rem;
+  background: linear-gradient(135deg, #292827da, #10141cea 72%);
+  backdrop-filter: blur(22px); box-shadow: 0 10px 36px #090b124d, inset 0 1px #fff1d51f;
+  color: #fff4df; pointer-events: auto;
+  animation: bubble-float 5.5s ease-in-out infinite;
 }
-@keyframes bubble-in {
-  from { opacity: 0; transform: scale(0.6) translateY(8px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+.konan-bubble:is(:hover, :focus-within) { animation-play-state: paused; }
+@keyframes bubble-float {
+  0%, 12%, 88%, 100% { transform: translateY(-2px); }
+  38%, 62% { transform: translateY(2px); }
 }
 .konan-bubble::after {
-  content: "";
-  position: absolute;
-  top: 46%;
-  right: -0.42rem;
-  width: 0.75rem;
-  height: 0.75rem;
-  border: solid #a28a65;
-  border-width: 1px 1px 0 0;
-  background: #fff5df;
-  transform: skewY(15deg) rotate(45deg);
+  content: ""; position: absolute; top: 55%; left: 100%; width: 1.65rem; height: 1px;
+  background: linear-gradient(90deg, #f3c478, #ffe3b47d);
 }
-.bubble-heading { display: block; color: #78552c; font-size: 0.72rem; font-weight: 700; margin-bottom: 0.15rem; }
-.bubble-message { display: block; font-size: 0.84rem; line-height: 1.5; min-height: 2.5em; }
-.bubble-caret {
-  display: inline-block;
-  width: 2px;
-  height: 0.95em;
-  margin-left: 1px;
-  vertical-align: -0.12em;
-  background: #78552c;
-  animation: caret-blink 0.8s steps(1) infinite;
+.konan-bubble::before {
+  content: ""; position: absolute; top: 55%; left: calc(100% + 1.65rem);
+  width: .4rem; height: .4rem; background: #ffe5a1; box-shadow: 0 0 8px 2px #ffc96994;
+  transform: translate(-50%, -50%) rotate(45deg);
 }
-@keyframes caret-blink { 50% { opacity: 0; } }
-.bubble-group { display: flex; align-items: baseline; gap: 0.4rem; color: #64401c; font-size: 0.72rem; font-weight: 600; margin-top: 0.2rem; white-space: nowrap; }
-.bubble-group strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
-.konan-petals { position: absolute; inset: -20% -30%; pointer-events: none; overflow: visible; }
+.bubble-heading, .bubble-group { display: flex; align-items: center; gap: .45rem; color: #f5ce8d; font-size: .78rem; font-weight: 550; }
+.bubble-heading svg { width: 1rem; height: 1rem; }
+.bubble-message { display: block; font-size: .875rem; line-height: 1.6; margin-block: .35rem .6rem; }
+.bubble-group {
+  min-height: 2.75rem; width: 100%; white-space: nowrap; border-top: 1px solid #ffde9d33;
+  cursor: pointer; text-align: left;
+}
+.bubble-group strong { font: 650 1.2rem/1.4 "Geist Variable", sans-serif; letter-spacing: .04em; user-select: text; }
+.bubble-group svg { width: .95rem; height: .95rem; margin-left: auto; }
+.bubble-group:hover { color: #ffebb6; }
+.bubble-group:focus-visible { outline: 2px solid #ffde9d; outline-offset: 2px; border-radius: .35rem; }
+.copy-confirmation:not(:empty) {
+  margin-left: auto; padding-inline: .3rem; line-height: 1.5; white-space: nowrap;
+  border-radius: .3rem; background: #f9dfaa; color: #342818; font-size: .6875rem;
+}
+@media (min-width: 800px) and (max-width: 1099px) {
+  .konan-scene { width: min(27vw, 44svh); }
+  .konan-bubble { right: 79%; top: -6%; }
+  .konan-bubble::after { width: 1rem; }
+  .konan-bubble::before { left: calc(100% + 1rem); }
+}
+@media (min-width: 800px) and (max-height: 540px) {
+  .konan-bubble { top: max(0px, 9rem - 31svh); }
+}
 
 /* ============ 查克拉鼠标拖尾 ============ */
 .chakra-canvas {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 1;
   pointer-events: none;
 }
 
 /* ============ 纸手里剑爆裂 ============ */
-.burst-layer { position: fixed; inset: 0; z-index: 80; pointer-events: none; }
+.burst-layer { position: fixed; inset: 0; overflow: clip; z-index: 1; pointer-events: none; }
 .burst-ring {
   position: absolute;
   width: 12px;
@@ -251,12 +243,9 @@
 
 /* ============ 底部格言跑马灯 ============ */
 .quote-ticker {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  position: relative;
   z-index: 30;
-  height: 2rem;
+  height: 2.4rem;
   display: flex;
   align-items: center;
   overflow: hidden;
@@ -271,7 +260,7 @@
   gap: 3rem;
   white-space: nowrap;
   padding-left: 3rem;
-  animation: marquee 36s linear infinite;
+  animation: marquee 70s linear infinite;
   will-change: transform;
 }
 .quote-ticker:hover .quote-track { animation-play-state: paused; }
@@ -283,29 +272,50 @@
 .prototype-backdrop .backdrop-layer--bg picture { display: block; width: 100%; height: 100%; }
 .konan-figure { position: relative; width: 100%; height: 100%; pointer-events: auto; }
 .konan-butterfly svg { display: block; width: 100%; height: 100%; }
-.konan-bubble { z-index: 1; }
-.konan-petals { overflow: hidden; }
 .quote-track { min-width: max-content; }
 .quote-ticker { pointer-events: none; }
 .quote-track { pointer-events: auto; }
 .prototype-backdrop[data-paused] *, .konan-scene[data-paused] * { animation-play-state: paused; }
 @media (max-width: 799px) {
-  .konan-scene {
-    position: relative; inset: auto; display: flex; justify-content: flex-end;
-    width: 100%; height: clamp(10.5rem, 22svh, 13rem); margin-bottom: .5rem;
-    overflow: hidden; aspect-ratio: auto; z-index: 0;
+  .backdrop-layer--bg {
+    background: linear-gradient(#10172280, #14182059), url('/images/konoha-background.webp') center bottom / cover;
   }
-  .konan-figure { flex: none; height: 100%; width: auto; aspect-ratio: 2 / 3; margin-inline: .3rem 3%; }
-  .konan-bubble { position: relative; flex: none; align-self: flex-start; inset: auto; margin-top: .65rem; width: clamp(10rem, 36vw, 13rem); }
-  .konan-bubble::after { top: 30%; right: -.42rem; }
+  .backdrop-layer--bg picture {
+    position: absolute; top: calc(1.6rem + env(safe-area-inset-top) * .45);
+    max-height: clamp(25rem, 54svh, 38rem);
+    mask-image: linear-gradient(#000 54%, transparent);
+  }
+  .backdrop-layer--bg::after { background: linear-gradient(180deg, #0a111923, transparent 30%, #0e111983); }
+  .backdrop-layer--clouds, .backdrop-layer--beams, .petal:nth-child(n + 7), .quote-ticker { display: none; }
+  .backdrop-layer { will-change: auto; }
+  .konan-scene {
+    position: relative; inset: auto; width: 100%; aspect-ratio: auto; z-index: 0;
+    margin-top: .9rem;
+  }
+  .konan-figure { position: absolute; bottom: 0; left: .55rem; width: 4.1rem; height: auto; aspect-ratio: 2 / 3; }
+  .konan-img { mask-image: linear-gradient(#000 80%, transparent 100%); }
+  .konan-bubble {
+    position: relative; inset: auto; padding: .55rem 1rem 0 5.2rem;
+    width: 100%; animation: none; border-radius: 1rem; border-color: #f6cc8352; z-index: auto;
+  }
+  .konan-bubble::before, .konan-bubble::after { display: none; }
+  .bubble-heading { font-size: .73rem; }
+  .bubble-message { margin: .1rem 0 0; font-size: .8125rem; }
+  .bubble-group { border: none; gap: .4rem; margin-top: -.16rem; }
+  .bubble-group strong { font-size: 1.12rem; }
+  .bubble-group svg { margin-left: .25rem; }
+  .konan-butterfly-trigger { width: 44px; }
+}
+@media (max-width: 639px) {
+  .backdrop-layer--bg { background-image: linear-gradient(#10172280, #14182059), url('/images/konoha-background-mobile.webp'); }
 }
 @media (prefers-reduced-motion: reduce) {
   .prototype-backdrop *, .konan-scene, .konan-scene *, .quote-track { animation: none !important; transition: none !important; }
-  .prototype-backdrop .petal, .konan-petals .petal {
+  .prototype-backdrop .petal {
     top: var(--still-top); opacity: var(--op); transform: rotate(var(--rot));
   }
   .prototype-backdrop .sunbeam, .prototype-backdrop .cloud-blob { opacity: .5; }
-  .bubble-caret { display: none; }
-  .quote-ticker { pointer-events: auto; overflow-x: auto; scrollbar-width: thin; }
+  .quote-track { min-width: 0; margin-inline: auto; }
+  .quote-item:not(:first-child) { display: none; }
   .quote-ticker [aria-hidden='true'] { display: none; }
 }

@@ -39,7 +39,7 @@ export function AdminDailyTasks({ open, onOpenChange, onAccessLost, returnFocus 
   const [mainTask, setMainTask] = useState<MainTask>('daily');
   const [notice, setNotice] = useState('');
   const [today, setToday] = useState(beijingToday);
-  const showTable = useMediaQuery('(min-width: 768px)');
+  const showTable = useMediaQuery('(min-width: 1140px)');
   useEffect(() => {
     setNotice('');
     if (open) {

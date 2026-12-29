@@ -71,7 +71,7 @@ export function AuthDialog({ open, onOpenChange, busy, error, clearError, authen
       <DialogContent className="auth-dialog gap-6 p-6 sm:max-w-md sm:p-7">
         <DialogHeader className="gap-3 pr-6">
           <DialogTitle className="flex items-center gap-2 text-xl font-semibold">
-            <img src="/icons/leaf-village.svg" alt="" width="25" height="25" aria-hidden="true" />
+            <img src="/icons/ink-leaf.png" alt="" width="25" height="25" aria-hidden="true" />
             {submittedMessage ? '注册申请已提交' : registering ? '注册忍者日常账户' : '登录忍者日常'}
           </DialogTitle>
           <DialogDescription className="leading-6">
